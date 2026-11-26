@@ -1,0 +1,1327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Present Continuous — Beginner Grammar Test | Lexora</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#FAFAF8;--white:#ffffff;
+  --ink:#1B2130;--ink-soft:#565C6E;--ink-faint:#8A8FA0;
+  --ink-tint:#E4E6EC;--ink-tint-border:#7C8296;
+  /* State borders on the question palette carry meaning on their own, so they
+     clear WCAG 1.4.11's 3:1 non-text threshold against white — unlike --border,
+     which is only ever a decorative card edge. */
+  --state-border:#8E94A3;
+  --accent:#E3A82B;--accent-tint:#FBF0D8;--accent-deep:#7D561C;
+  --border:#E3E1DB;
+  --success:#3F8F5F;--success-tint:#E7F3EC;
+  --error:#C1473A;--error-tint:#FBEAE8;
+  --info:#3E6FA0;--info-tint:#E9F1F8;
+  --radius:16px;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+html{font-family:var(--font);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+body{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:0 0 80px;overflow-x:hidden}
+
+/* ── Header ── */
+.lx-header{
+  width:100%;background:var(--white);border-bottom:1px solid var(--border);
+  padding:14px 20px;display:flex;align-items:center;justify-content:space-between;
+  position:sticky;top:0;z-index:100;
+}
+.lx-logo{font-size:1.05rem;font-weight:800;color:var(--ink);letter-spacing:-.02em}
+.lx-meta{font-size:.8rem;font-weight:600;color:var(--ink-soft)}
+
+/* ── Progress bar ── */
+.progress-wrap{width:100%;height:4px;background:var(--border);position:sticky;top:53px;z-index:99}
+.progress-fill{height:100%;background:var(--accent);transition:width .2s ease-out;width:0%}
+@media(prefers-reduced-motion:reduce){.progress-fill{transition:none}}
+
+/* ── Cards ── */
+.card{
+  width:100%;max-width:640px;background:var(--white);border:1px solid var(--border);
+  border-radius:var(--radius);box-shadow:0 1px 4px rgba(27,33,48,.06);
+  padding:24px 20px;margin-top:24px;
+}
+@media(min-width:640px){.card{padding:32px 36px}}
+
+/* ── Question meta ── */
+.q-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.q-num{
+  font-family:var(--font-mono);font-variant-numeric:tabular-nums;
+  font-size:.75rem;font-weight:700;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.06em;
+}
+.q-type-badge{
+  font-size:.7rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  padding:3px 9px;border-radius:99px;
+}
+.badge-mc{background:var(--info-tint);color:var(--info)}
+.badge-wo{background:var(--ink-tint);color:var(--ink-soft)}
+.badge-tr{background:var(--success-tint);color:var(--success)}
+
+/* ── Prompt + flag ── */
+.q-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:22px}
+.q-prompt{font-size:1.08rem;font-weight:700;color:var(--ink);line-height:1.5}
+/* These four take focus programmatically (palette jump, screen change) so the
+   student's screen reader announces where they landed. A blanket outline:none
+   also hid the ring from sighted keyboard users, who now navigate entirely by
+   palette — so suppress the ring only when the browser says the focus was not
+   keyboard-driven, and keep it for :focus-visible. */
+.q-prompt:focus:not(:focus-visible),
+.review-headline h2:focus:not(:focus-visible),
+.confirm-card h2:focus:not(:focus-visible),
+.score-big:focus:not(:focus-visible){outline:none}
+.q-prompt:focus-visible,
+.review-headline h2:focus-visible,
+.confirm-card h2:focus-visible,
+.score-big:focus-visible{outline:2px solid var(--ink);outline-offset:4px;border-radius:4px}
+.flag-btn{
+  display:inline-flex;align-items:center;gap:6px;flex-shrink:0;min-height:44px;
+  padding:9px 14px;border-radius:10px;border:1.5px solid var(--border);background:var(--white);
+  color:var(--ink-soft);font-size:.82rem;font-weight:700;cursor:pointer;
+  transition:border-color .15s,background .15s,color .15s;
+}
+.flag-btn:hover{border-color:var(--ink-faint);color:var(--ink)}
+.flag-btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.flag-btn.on{border-color:var(--accent);background:var(--accent-tint);color:var(--accent-deep)}
+.flag-btn svg{width:15px;height:15px;flex-shrink:0}
+.flag-btn path{fill:none;transition:fill .15s}
+.flag-btn.on path{fill:var(--accent)}
+
+/* ── MC Options ── */
+.mc-group{display:flex;flex-direction:column;gap:10px;outline:none}
+.mc-option{
+  display:flex;align-items:center;gap:12px;padding:14px 16px;
+  border:2px solid var(--border);border-radius:12px;cursor:pointer;
+  transition:border-color .15s ease-out,background .15s ease-out;
+  min-height:44px;user-select:none;position:relative;
+}
+.mc-option:focus-within,.mc-option:focus{
+  outline:none;border-color:var(--ink);box-shadow:0 0 0 3px rgba(27,33,48,.14);
+}
+.mc-option[aria-checked="true"]{
+  border-color:var(--accent);background:var(--accent-tint);
+}
+.mc-option input[type=radio]{position:absolute;opacity:0;pointer-events:none;width:0;height:0}
+.mc-indicator{
+  width:20px;height:20px;min-width:20px;border-radius:50%;border:2px solid var(--border);
+  display:flex;align-items:center;justify-content:center;
+  transition:border-color .15s,background .15s;
+}
+.mc-option[aria-checked="true"] .mc-indicator{border-color:var(--ink);background:var(--ink)}
+.mc-indicator svg{display:none}
+.mc-option[aria-checked="true"] .mc-indicator svg{display:block}
+.mc-letter{
+  font-family:var(--font-mono);font-size:.75rem;font-weight:700;color:var(--ink-faint);min-width:18px;
+  text-transform:uppercase;
+}
+.mc-option[aria-checked="true"] .mc-letter{color:var(--ink)}
+.mc-text{font-size:.97rem;color:var(--ink-soft);line-height:1.4}
+.mc-option[aria-checked="true"] .mc-text{color:var(--ink);font-weight:600}
+
+/* ── Word order ── */
+.wo-instruction{font-size:.82rem;color:var(--ink-soft);margin-bottom:12px}
+.wo-answer-area{
+  min-height:52px;border:2px dashed var(--border);border-radius:10px;
+  padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;
+  transition:border-color .15s,background .15s;background:var(--bg);
+}
+.wo-answer-area.has-tiles{border-style:solid;border-color:var(--accent);background:var(--accent-tint)}
+.wo-pool{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.tile{
+  padding:9px 14px;border-radius:8px;border:1.5px solid var(--border);
+  background:var(--white);cursor:pointer;font-size:.92rem;color:var(--ink-soft);
+  min-height:40px;display:flex;align-items:center;
+  transition:border-color .15s,background .15s,color .15s;
+  font-weight:600;
+}
+.tile:hover{border-color:var(--ink-faint);background:var(--bg)}
+.tile:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.tile.placed{background:var(--accent);color:var(--ink);border-color:var(--accent-deep)}
+.tile.placed:hover{background:var(--accent-deep);color:var(--white);border-color:var(--accent-deep)}
+.wo-reset{
+  font-size:.8rem;font-weight:700;color:var(--ink-soft);background:none;border:1px solid var(--border);
+  border-radius:8px;padding:6px 14px;cursor:pointer;min-height:36px;
+  transition:color .15s,border-color .15s;
+}
+.wo-reset:hover{color:var(--ink);border-color:var(--ink-faint)}
+.wo-reset:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+/* ── Translation ── */
+.tr-label{font-size:.85rem;font-weight:700;color:var(--ink-soft);margin-bottom:8px;display:block}
+.tr-input{
+  width:100%;padding:13px 16px;border:2px solid var(--border);border-radius:10px;
+  font-size:1rem;font-family:var(--font);color:var(--ink);
+  transition:border-color .15s,box-shadow .15s;background:var(--white);
+}
+.tr-input:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 3px rgba(27,33,48,.14)}
+.tr-hint{font-size:.78rem;color:var(--ink-faint);margin-top:7px}
+
+/* ── Question palette ── */
+.palette-card{padding:18px 20px}
+.palette-summary-row{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  cursor:pointer;list-style:none;font-size:.9rem;font-weight:700;color:var(--ink);
+}
+.palette-summary-row::-webkit-details-marker{display:none}
+.palette-summary-row:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.palette-summary-label{display:inline-flex;align-items:center;gap:8px}
+/* The native marker is suppressed above, so the chevron is the only visual cue
+   that this section collapses — it must actually reflect the open state. */
+.palette-chevron{flex-shrink:0;color:var(--ink-soft);transition:transform .15s ease-out}
+details[open] .palette-chevron{transform:rotate(180deg)}
+@media(prefers-reduced-motion:reduce){.palette-chevron{transition:none}}
+.palette-count{
+  font-family:var(--font-mono);font-variant-numeric:tabular-nums;
+  font-size:.78rem;font-weight:600;color:var(--ink-soft);
+}
+.palette-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+/* 44px, not the usual 38px: with the Previous/Next row gone these tiles ARE the
+   navigation, so they have to meet the touch-target floor rather than sit just
+   under it as a secondary shortcut. */
+.palette-tile{
+  position:relative;width:44px;height:44px;flex:0 0 auto;
+  display:flex;align-items:center;justify-content:center;
+  border-radius:9px;border:1.5px solid var(--state-border);background:var(--white);color:var(--ink-soft);
+  font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:.85rem;font-weight:700;
+  cursor:pointer;transition:border-color .15s,background .15s,color .15s;
+}
+.palette-tile:hover{border-color:var(--ink-faint)}
+.palette-tile:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.palette-tile.is-answered{border-color:var(--ink-tint-border);background:var(--ink-tint);color:var(--ink)}
+.palette-tile.is-current{border-color:var(--ink);background:var(--ink);color:var(--white)}
+.palette-flag-dot{
+  position:absolute;top:-4px;right:-4px;width:11px;height:11px;border-radius:50%;
+  background:var(--accent);border:2px solid var(--white);
+  /* The white ring separates the dot from the tile; the outer dark ring is what
+     actually carries the 3:1 contrast, since gold on white is only ~2.1:1. */
+  box-shadow:0 0 0 1px var(--accent-deep);
+}
+.palette-legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;font-size:.75rem;color:var(--ink-soft)}
+.palette-legend-item{display:inline-flex;align-items:center;gap:6px}
+.palette-legend-swatch{width:12px;height:12px;border-radius:4px;border:1.5px solid var(--state-border);background:var(--white)}
+.palette-legend-swatch.current{background:var(--ink);border-color:var(--ink)}
+.palette-legend-swatch.answered{background:var(--ink-tint);border-color:var(--ink-tint-border)}
+.palette-legend-dot{width:11px;height:11px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent-deep)}
+
+/* ── Navigation ── */
+.nav-row{
+  width:100%;max-width:640px;display:flex;align-items:center;justify-content:flex-end;
+  gap:12px;margin-top:20px;padding:0 4px;flex-wrap:wrap;row-gap:10px;
+}
+/* Sole control in the row now, so it carries its own width rather than sharing.
+   Two classes deep so it beats .btn-primary's max-width, which is declared
+   after this block. */
+.btn.btn-review{max-width:none;flex:0 0 auto;min-width:200px}
+@media(max-width:479px){.btn.btn-review{width:100%;min-width:0}}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  padding:13px 22px;border-radius:12px;font-size:.95rem;font-weight:700;
+  cursor:pointer;border:none;transition:background .15s,box-shadow .15s,opacity .15s,border-color .15s,color .15s;
+  min-height:48px;
+}
+.btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.btn-ghost{background:var(--white);color:var(--ink-soft);border:1.5px solid var(--border)}
+.btn-ghost:hover:not(:disabled){background:var(--bg);border-color:var(--ink-faint);color:var(--ink)}
+.btn-ghost:disabled{opacity:.45;cursor:not-allowed}
+.btn-primary{background:var(--ink);color:var(--white);flex:1;max-width:220px}
+.btn-primary:hover:not(:disabled){background:#2B3247;box-shadow:0 2px 10px rgba(27,33,48,.28)}
+.btn-primary:disabled{opacity:.5;cursor:not-allowed}
+.btn-danger{background:var(--error);color:var(--white);flex:1;max-width:220px}
+.btn-danger:hover:not(:disabled){background:#A63A2F}
+.btn-danger:disabled{opacity:.5;cursor:not-allowed}
+
+/* ── Live counter ── */
+.answered-strip{
+  width:100%;max-width:640px;margin-top:10px;padding:0 4px;
+  font-family:var(--font-mono);font-variant-numeric:tabular-nums;
+  font-size:.82rem;color:var(--ink-soft);text-align:right;
+}
+
+/* ── Screens ── */
+.screen{display:none;width:100%;max-width:640px;flex-direction:column;align-items:center}
+.screen.active{display:flex}
+
+/* ── Review screen ── */
+.review-wrap{width:100%;display:flex;flex-direction:column;gap:16px;margin-top:24px}
+.review-headline h2{font-size:1.3rem;font-weight:800;color:var(--ink)}
+.review-summary{
+  margin-top:4px;font-family:var(--font-mono);font-variant-numeric:tabular-nums;
+  font-size:.88rem;color:var(--ink-soft);
+}
+.review-warning{
+  width:100%;background:var(--accent-tint);border:1px solid var(--accent);border-radius:10px;
+  padding:11px 14px;font-size:.85rem;font-weight:600;color:var(--ink);
+}
+.review-list{padding:0;width:100%}
+.review-row{
+  width:100%;display:flex;align-items:center;gap:10px;padding:13px 16px;
+  border:none;border-bottom:1px solid var(--border);background:var(--white);
+  cursor:pointer;text-align:left;transition:background .15s;min-height:48px;
+}
+.review-row:last-child{border-bottom:none}
+.review-row:hover{background:var(--bg)}
+.review-row:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.review-row-num{
+  font-family:var(--font-mono);font-variant-numeric:tabular-nums;
+  font-size:.82rem;font-weight:700;color:var(--ink-faint);min-width:22px;
+}
+.review-row-label{flex:1;min-width:0;font-size:.88rem;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.review-row-flag{width:9px;height:9px;border-radius:50%;background:var(--accent);flex-shrink:0}
+.review-row-status{
+  font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;
+  padding:3px 9px;border-radius:99px;flex-shrink:0;
+}
+.review-row-status.ok{background:var(--success-tint);color:var(--success)}
+.review-row-status.warn{background:var(--bg);color:var(--ink-soft);border:1px solid var(--border)}
+.review-row-go{font-size:.78rem;font-weight:700;color:var(--ink-soft);flex-shrink:0}
+.review-footer{
+  width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:0 4px;
+}
+
+/* ── Confirm screen ── */
+.confirm-card{
+  background:var(--white);border:1px solid var(--border);border-radius:var(--radius);
+  padding:32px 28px;text-align:center;width:100%;
+  box-shadow:0 1px 4px rgba(27,33,48,.06);
+}
+.confirm-card h2{font-size:1.25rem;font-weight:800;color:var(--ink);margin-bottom:10px}
+.confirm-card p{font-size:.95rem;color:var(--ink-soft);margin-bottom:6px;line-height:1.5}
+.confirm-warning{
+  background:var(--accent-tint);border:1px solid var(--accent);border-radius:10px;
+  padding:12px 16px;margin:18px 0;font-size:.85rem;color:var(--ink);line-height:1.5;
+  text-align:left;font-weight:600;
+}
+.confirm-btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:22px}
+.btn-outline{background:var(--white);color:var(--ink);border:2px solid var(--ink);min-height:44px;padding:11px 22px;border-radius:12px;font-size:.95rem;font-weight:700;cursor:pointer;transition:background .15s}
+.btn-outline:hover{background:var(--bg)}
+.btn-outline:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+/* ── Results ── */
+.results-hero{text-align:center;padding:36px 20px 0}
+.score-big{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:3.5rem;font-weight:800;color:var(--ink);line-height:1}
+.score-denom{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:1.4rem;font-weight:600;color:var(--ink-faint)}
+.score-pct{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:1rem;color:var(--ink-soft);margin-top:6px}
+.breakdown-grid{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:12px;
+  width:100%;margin:22px 0 0;
+}
+.breakdown-item{
+  background:var(--white);border:1px solid var(--border);border-radius:12px;
+  padding:16px 10px;text-align:center;
+}
+.breakdown-item .num{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:1.5rem;font-weight:800;color:var(--ink)}
+.breakdown-item .lbl{font-size:.7rem;color:var(--ink-soft);margin-top:3px;text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+
+/* ── Small instruction line (all question types) ── */
+.q-hint{font-size:.82rem;color:var(--ink-soft);margin-bottom:14px;line-height:1.45}
+
+/* ── Submit status (score post-back) ── */
+.submit-status{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;justify-content:center;
+  max-width:640px;margin:0 auto 1rem;padding:.75rem 1rem;border-radius:12px;
+  font-size:.9rem;font-weight:600;line-height:1.45;background:var(--info-tint);color:var(--info);border:1px solid var(--info)}
+.submit-status.saved{background:var(--success-tint);color:var(--success);border-color:var(--success)}
+.submit-status.saved #btnRetrySubmit{display:none}
+.submit-status.errorState{background:var(--error-tint);color:var(--error);border-color:var(--error)}
+.submit-status #btnRetrySubmit{flex:none}
+
+/* ── Misc ── */
+.spacer{flex:1}
+.hidden{display:none!important}
+@media(prefers-reduced-motion:reduce){.tile,.mc-option,.btn,.palette-tile,.flag-btn,.review-row{transition:none}}
+</style>
+</head>
+<body>
+
+<header class="lx-header" role="banner">
+  <span class="lx-logo">Lexora</span>
+  <span class="lx-meta" id="headerMeta" aria-live="polite">Present Continuous · Beginner</span>
+</header>
+<div class="progress-wrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Test progress" id="progressBar">
+  <div class="progress-fill" id="progressFill"></div>
+</div>
+
+<!-- TEST SCREEN -->
+<div id="screenTest" class="screen active" aria-label="Test questions">
+  <div class="card" id="qCard">
+    <div class="q-meta">
+      <span class="q-num" id="qNum" aria-live="polite">Question 1 of 30</span>
+      <span class="q-type-badge" id="qBadge"></span>
+    </div>
+    <div class="q-head">
+      <div class="q-prompt" id="qPrompt" role="heading" aria-level="2" tabindex="-1"></div>
+      <button class="flag-btn" id="flagBtn" type="button" onclick="toggleFlag()" aria-pressed="false">
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M3 1.4v13.2M3 2h8l-1.6 2.5L11 7H3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span id="flagBtnText">Flag for review</span>
+      </button>
+    </div>
+    <div id="qBody"></div>
+  </div>
+
+  <div class="card palette-card" id="paletteCard">
+    <details id="paletteDetails" open>
+      <summary class="palette-summary-row">
+        <span class="palette-summary-label">
+          <svg class="palette-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Questions
+        </span>
+        <span class="palette-count" id="paletteCount">0/30 answered</span>
+      </summary>
+      <div class="palette-grid" id="paletteGrid" role="group" aria-label="Jump to question"></div>
+      <div class="palette-legend">
+        <span class="palette-legend-item"><span class="palette-legend-swatch current" aria-hidden="true"></span>Current</span>
+        <span class="palette-legend-item"><span class="palette-legend-swatch answered" aria-hidden="true"></span>Answered</span>
+        <span class="palette-legend-item"><span class="palette-legend-swatch" aria-hidden="true"></span>Unanswered</span>
+        <span class="palette-legend-item"><span class="palette-legend-dot" aria-hidden="true"></span>Flagged</span>
+      </div>
+    </details>
+  </div>
+
+  <div class="answered-strip">
+    Answered: <span id="answeredCount" aria-live="polite" aria-atomic="true">0</span> / <span id="answeredTotal">30</span>
+  </div>
+
+  <!-- The question palette above is the only way to move between questions.
+       This button is deliberately NOT navigation: it is the single route to the
+       review screen, and therefore the only way a student can reach submit. -->
+  <div class="nav-row">
+    <button class="btn btn-primary btn-review" id="btnReview" type="button" onclick="goReview()" aria-label="Review your answers before submitting">
+      Review answers
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3l5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+</div>
+
+<!-- REVIEW SCREEN -->
+<div id="screenReview" class="screen" aria-label="Review your answers">
+  <div class="review-wrap">
+    <div class="review-headline">
+      <h2 id="reviewHeading" tabindex="-1">Review your answers</h2>
+      <p class="review-summary" id="reviewSummary" aria-live="polite"></p>
+    </div>
+    <p class="review-warning hidden" id="reviewWarning" role="alert">Unanswered questions score zero.</p>
+
+    <div class="card palette-card" id="reviewPaletteCard">
+      <div class="palette-summary-row" style="cursor:default">
+        <span>Questions</span>
+        <span class="palette-count" id="reviewPaletteCount">0/30 answered</span>
+      </div>
+      <div class="palette-grid" id="reviewPaletteGrid" role="group" aria-label="Jump to question"></div>
+      <div class="palette-legend">
+        <span class="palette-legend-item"><span class="palette-legend-swatch answered" aria-hidden="true"></span>Answered</span>
+        <span class="palette-legend-item"><span class="palette-legend-swatch" aria-hidden="true"></span>Unanswered</span>
+        <span class="palette-legend-item"><span class="palette-legend-dot" aria-hidden="true"></span>Flagged</span>
+      </div>
+    </div>
+
+    <div class="card review-list" id="reviewList"></div>
+
+    <div class="review-footer">
+      <button class="btn btn-ghost" type="button" onclick="backToTest()">Back to test</button>
+      <button class="btn btn-primary" type="button" onclick="goConfirm()">Submit test</button>
+    </div>
+  </div>
+</div>
+
+<!-- CONFIRM SCREEN -->
+<div id="screenConfirm" class="screen" aria-label="Confirm submission">
+  <div class="card confirm-card">
+    <h2 id="confirmHeading" tabindex="-1">Ready to submit?</h2>
+    <p id="confirmMsg"></p>
+    <div class="confirm-warning" role="alert">
+      Once submitted you cannot change your answers.
+    </div>
+    <div class="confirm-btns">
+      <button class="btn-outline" type="button" onclick="showScreen('screenReview','reviewHeading')">Back to review</button>
+      <button class="btn btn-danger" id="btnFinalSubmit" onclick="submitTest()">Submit test</button>
+    </div>
+  </div>
+</div>
+
+<!-- RESULTS SCREEN -->
+<div id="screenResults" class="screen" aria-label="Test results">
+  <div class="results-hero">
+    <div role="status" aria-live="assertive" aria-label="Your score">
+      <div><span class="score-big" id="scoreBig" tabindex="-1">0</span><span class="score-denom">/<span id="scoreDenom">30</span></span></div>
+      <div class="score-pct" id="scorePct"></div>
+    </div>
+  </div>
+  <div class="submit-status hidden" id="submitStatus" role="status" aria-live="polite">
+    <span id="submitStatusText"></span>
+    <button class="btn-outline" id="btnRetrySubmit" onclick="postScore()">Try again</button>
+  </div>
+  <div class="breakdown-grid" id="breakdownGrid"></div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// BANK (80 questions)
+// ─────────────────────────────────────────────────────────────────────────────
+const BANK = [
+  // MC positive (8 items needed → ids 31-33,38-41 + one more from remaining mc pos)
+  {id:31,type:"mc",pol:"pos",prompt:"My sister ___ in her room now.",choices:["is dancing","is danceing","are dancing","dances"],correct:0},
+  {id:32,type:"mc",pol:"pos",prompt:"I ___ some water at the moment.",choices:["is drinking","am drinking","am drink","drinking"],correct:1},
+  {id:33,type:"mc",pol:"pos",prompt:"The boys ___ their homework now.",choices:["is doing","are doing","are do","doing"],correct:1},
+  {id:38,type:"mc",pol:"pos",prompt:"Listen! The bird is ___.",choices:["singging","singeing","singing","sings"],correct:2},
+  {id:39,type:"mc",pol:"pos",prompt:"Bek is ___ a photo.",choices:["takeing","taking","takking","takes"],correct:1},
+  {id:40,type:"mc",pol:"pos",prompt:"The cat is ___ near the door.",choices:["siting","sit","sitting","sits"],correct:2},
+  {id:41,type:"mc",pol:"pos",prompt:"They are ___ at a small hotel.",choices:["staying","stayying","staing","stays"],correct:0},
+  // Bank holds 7 mc pos, 7 mc neg, 6 mc q. The draw takes 4 from each bucket,
+  // so every bucket must keep at least 4 items — see DRAW_PLAN in drawQuestions().
+  // MC negative
+  {id:34,type:"mc",pol:"neg",prompt:"Kamola ___ to school today.",choices:["doesn't walking","aren't walking","isn't walking","not walking"],correct:2},
+  {id:35,type:"mc",pol:"neg",prompt:"We ___ lunch at the moment.",choices:["don't eating","isn't eating","are eat","aren't eating"],correct:3},
+  {id:43,type:"mc",pol:"neg",prompt:"The teacher isn't ___ on the board.",choices:["writeing","writing","writting","writes"],correct:1},
+  {id:44,type:"mc",pol:"neg",prompt:"I ___ using my phone right now.",choices:["am not","is not","don't","not"],correct:0},
+  {id:47,type:"mc",pol:"neg",prompt:"Sam and Tim ___ sleeping now.",choices:["isn't","don't","doesn't","aren't"],correct:3},
+  {id:48,type:"mc",pol:"neg",prompt:"My mother ___ shopping today.",choices:["doesn't going","isn't going","aren't going","not go"],correct:1},
+  {id:50,type:"mc",pol:"neg",prompt:"The boy ___ riding his bicycle now.",choices:["aren't","doesn't","isn't","not"],correct:2},
+  // MC question
+  {id:36,type:"mc",pol:"q",prompt:"___ your father driving now?",choices:["Is","Are","Do","Does"],correct:0},
+  {id:37,type:"mc",pol:"q",prompt:"Why ___ you laughing?",choices:["is","are","do","am"],correct:1},
+  {id:42,type:"mc",pol:"q",prompt:"Are you ___ to the party?",choices:["comeing","comming","coming","come"],correct:2},
+  {id:45,type:"mc",pol:"q",prompt:"___ it raining outside?",choices:["Are","Does","Is","Do"],correct:2},
+  {id:46,type:"mc",pol:"q",prompt:"Who ___ she talking to?",choices:["are","do","is","does"],correct:2},
+  {id:49,type:"mc",pol:"q",prompt:"Choose the correct question.",choices:["Is the plane flying?","Does the plane flying?","Are the plane flying?","Is flying the plane?"],correct:0},
+  // WO positive
+  {id:51,type:"wo",pol:"pos",tiles:["My father","is","washing","the car"]},
+  {id:52,type:"wo",pol:"pos",tiles:["The girls","are","dancing","in the room"]},
+  {id:53,type:"wo",pol:"pos",tiles:["I","am","taking","a photo"]},
+  {id:54,type:"wo",pol:"pos",tiles:["The sun","is","shining","today"]},
+  {id:55,type:"wo",pol:"pos",tiles:["We","are","having","breakfast","now"]},
+  // WO negative
+  {id:56,type:"wo",pol:"neg",tiles:["The dog","is","not","sleeping","outside"]},
+  {id:57,type:"wo",pol:"neg",tiles:["They","are","not","coming","with us"]},
+  {id:58,type:"wo",pol:"neg",tiles:["Aziza","is","not","using","her computer"]},
+  {id:59,type:"wo",pol:"neg",tiles:["I","am","not","writing","a message"]},
+  {id:60,type:"wo",pol:"neg",tiles:["The boys","are","not","swimming","today"]},
+  // WO question
+  {id:61,type:"wo",pol:"q",tiles:["Is","your mother","cooking","dinner"]},
+  {id:62,type:"wo",pol:"q",tiles:["Are","the students","sitting","quietly"]},
+  {id:63,type:"wo",pol:"q",tiles:["Where","are","you","going"]},
+  {id:64,type:"wo",pol:"q",tiles:["What","is","Nodir","carrying"]},
+  {id:65,type:"wo",pol:"q",tiles:["Why","are","they","running"]},
+  // TR positive
+  {id:66,type:"tr",pol:"pos",uz:"Dilnoza hozir raqs tushyapti.",accepted:["dilnoza is dancing now"]},
+  {id:67,type:"tr",pol:"pos",uz:"Men derazani ochyapman.",accepted:["i am opening the window"]},
+  {id:68,type:"tr",pol:"pos",uz:"O'quvchilar ingliz tilini o'rganishyapti.",accepted:["the students are learning english","students are learning english"]},
+  {id:69,type:"tr",pol:"pos",uz:"Otam hozir mashina haydayapti.",accepted:["my father is driving now","my father is driving a car now"]},
+  {id:70,type:"tr",pol:"pos",uz:"Mushuk stol tagida yotibdi.",accepted:["the cat is lying under the table","the cat is laying under the table"]},
+  // TR negative
+  {id:71,type:"tr",pol:"neg",uz:"Akmal hozir gazeta o'qimayapti.",accepted:["akmal is not reading a newspaper now","akmal is not reading newspaper now"]},
+  {id:72,type:"tr",pol:"neg",uz:"Biz o'qituvchini kutmayapmiz.",accepted:["we are not waiting for the teacher"]},
+  {id:73,type:"tr",pol:"neg",uz:"Singlim tort tayyorlamayapti.",accepted:["my sister is not making a cake","my sister is not baking a cake"]},
+  {id:74,type:"tr",pol:"neg",uz:"Men polda o'tirmayapman.",accepted:["i am not sitting on the floor"]},
+  {id:75,type:"tr",pol:"neg",uz:"Bolalar tashqarida o'ynashmayapti.",accepted:["the children are not playing outside","children are not playing outside"]},
+  // TR question
+  {id:76,type:"tr",pol:"q",uz:"Siz elektron xat yozyapsizmi?",accepted:["are you writing an email","are you writing an e-mail"]},
+  {id:77,type:"tr",pol:"q",uz:"Madina bog'da yuguryaptimi?",accepted:["is madina running in the park"]},
+  {id:78,type:"tr",pol:"q",uz:"Bolalar nima yeyishyapti?",accepted:["what are the children eating","what are children eating"]},
+  {id:79,type:"tr",pol:"q",uz:"O'qituvchi nega jilmayyapti?",accepted:["why is the teacher smiling"]},
+  {id:80,type:"tr",pol:"q",uz:"Biz hozir uyga ketyapmizmi?",accepted:["are we going home now"]},
+  // ---------------------------------------------------------------------------
+  // Merged from the bilingual fixed-set test (html_test 8a6f72d4), 2026-07-31.
+  // Same 30 questions students already take there, converted to bank format so
+  // this test can draw from 80 items instead of 50. The Uzbek explanations do
+  // not carry over — this format has no per-item notes.
+  // ---------------------------------------------------------------------------
+  // mc/pos
+  {id:81,type:"mc",pol:"pos",prompt:"I ___ a book right now.",choices:["am reading","is reading","am read","reading"],correct:0},
+  // mc/neg
+  {id:82,type:"mc",pol:"neg",prompt:"Lola ___ television at the moment.",choices:["not watching","isn't watching","doesn't watching","aren't watching"],correct:1},
+  // mc/q
+  {id:83,type:"mc",pol:"q",prompt:"___ they playing football now?",choices:["Is","Am","Are","Do"],correct:2},
+  {id:84,type:"mc",pol:"q",prompt:"Is Tom ___ an email?",choices:["write","writeing","writing","writting"],correct:2},
+  // mc/pos
+  {id:85,type:"mc",pol:"pos",prompt:"We ___ dinner at the moment.",choices:["are making","is making","making","are makeing"],correct:0},
+  {id:86,type:"mc",pol:"pos",prompt:"Be quiet! The baby is ___.",choices:["sleep","sleeping","sleepping","sleeps"],correct:1},
+  {id:87,type:"mc",pol:"pos",prompt:"Anna is ___ a cake.",choices:["makeing","making","makking","makes"],correct:1},
+  {id:88,type:"mc",pol:"pos",prompt:"Look! The dog is ___ in the garden.",choices:["runing","run","running","runs"],correct:2},
+  {id:89,type:"mc",pol:"pos",prompt:"The children are ___ on the floor.",choices:["siting","sitting","sit","sits"],correct:1},
+  {id:90,type:"mc",pol:"pos",prompt:"My brother is ___ on the sofa.",choices:["lieing","lying","lieeing","lies"],correct:1},
+  // mc/neg
+  {id:91,type:"mc",pol:"neg",prompt:"We ___ listening to music now.",choices:["isn't","don't","aren't","doesn't"],correct:2},
+  // mc/q
+  {id:92,type:"mc",pol:"q",prompt:"What ___ you doing?",choices:["is","are","do","am"],correct:1},
+  // wo/pos
+  {id:93,type:"wo",pol:"pos",tiles:["Sara","is","studying","English","now"]},
+  {id:94,type:"wo",pol:"pos",tiles:["the children","are","playing","in the park"]},
+  {id:95,type:"wo",pol:"pos",tiles:["Jamshid","is","wearing","a blue shirt"]},
+  // wo/neg
+  {id:96,type:"wo",pol:"neg",tiles:["I","am","not","wearing","a jacket"]},
+  {id:97,type:"wo",pol:"neg",tiles:["Malika","is","not","working","today"]},
+  {id:98,type:"wo",pol:"neg",tiles:["we","are","not","watching","television"]},
+  // wo/q
+  {id:99,type:"wo",pol:"q",tiles:["are","you","waiting","for the bus"],accept:["you are waiting for the bus"]},
+  {id:100,type:"wo",pol:"q",tiles:["is","the teacher","speaking","now"],accept:["the teacher is speaking now"]},
+  {id:101,type:"wo",pol:"q",tiles:["why","is","the baby","crying"]},
+  {id:102,type:"wo",pol:"q",tiles:["what","are","they","making"]},
+  // tr/pos
+  {id:103,type:"tr",pol:"pos",uz:"Aziza hozir kitob o‘qiyapti.",accepted:["aziza is reading a book now","aziza is reading a book"]},
+  // tr/neg
+  {id:104,type:"tr",pol:"neg",uz:"Jasur hozir uxlamayapti.",accepted:["jasur is not sleeping now","jasur is not sleeping"]},
+  // tr/q
+  {id:105,type:"tr",pol:"q",uz:"Bolalar bog‘da yugurishyaptimi?",accepted:["are the children running in the park","are the kids running in the park"]},
+  {id:106,type:"tr",pol:"q",uz:"Siz hozir nima qilyapsiz?",accepted:["what are you doing now","what are you doing"]},
+  // tr/neg
+  {id:107,type:"tr",pol:"neg",uz:"Men hozir avtobusni kutmayapman.",accepted:["i am not waiting for the bus now","i am not waiting for the bus"]},
+  // tr/pos
+  {id:108,type:"tr",pol:"pos",uz:"Ali stulda o‘tiribdi.",accepted:["ali is sitting on a chair","ali is sitting on the chair"]},
+  // tr/q
+  {id:109,type:"tr",pol:"q",uz:"Ular hozir suzishyaptimi?",accepted:["are they swimming now","are they swimming"]},
+  {id:110,type:"tr",pol:"q",uz:"Chaqaloq nega yig‘layapti?",accepted:["why is the baby crying"]},
+];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HELPERS
+// ─────────────────────────────────────────────────────────────────────────────
+function fisherYates(arr){
+  const a=[...arr];
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
+  return a;
+}
+
+function canon(s){
+  s=(s||"").toLowerCase().replace(/['']/g,"'").trim().replace(/\s+/g," ").replace(/[.?!]+$/,"");
+  const map={"isn't":"is not","aren't":"are not","i'm":"i am","she's":"she is","he's":"he is","it's":"it is","we're":"we are","they're":"they are","what's":"what is","where's":"where is","who's":"who is","that's":"that is","doesn't":"does not","don't":"do not"};
+  for(const k in map){s=s.split(k).join(map[k]);}
+  // Contractions on names/nouns ("Dilnoza's dancing") are correct English too, but
+  // only when the next word is the -ing verb — otherwise 's is a possessive
+  // ("my sister's cake") and must be left alone.
+  s=s.replace(/'s (?=\S+ing\b)/g," is ");
+  s=s.replace(/'re (?=\S+ing\b)/g," are ");
+  s=s.replace(/'m (?=\S+ing\b)/g," am ");
+  return s.replace(/\s+/g," ").trim();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DRAW 30 BALANCED QUESTIONS
+// ─────────────────────────────────────────────────────────────────────────────
+function drawQuestions(){
+  const buckets={mc:{pos:[],neg:[],q:[]},wo:{pos:[],neg:[],q:[]},tr:{pos:[],neg:[],q:[]}};
+  for(const q of BANK) buckets[q.type][q.pol].push(q);
+
+  // MC: 4 pos + 4 neg + 4 q = 12
+  // WO: 3 pos + 3 neg + 3 q = 9
+  // TR: 3 pos + 3 neg + 3 q = 9  → 30 total
+  const DRAW_PLAN=[
+    ["mc","pos",4],["mc","neg",4],["mc","q",4],
+    ["wo","pos",3],["wo","neg",3],["wo","q",3],
+    ["tr","pos",3],["tr","neg",3],["tr","q",3],
+  ];
+
+  const drawn=[];
+  for(const [type,pol,n] of DRAW_PLAN){
+    const bucket=buckets[type][pol];
+    // A bucket that has shrunk below its quota would silently yield a short test,
+    // so make it loud rather than letting the count drift.
+    if(bucket.length<n) console.error(`[Lexora] bank bucket ${type}/${pol} has ${bucket.length} items but the draw needs ${n} — this attempt will be short.`);
+    drawn.push(...fisherYates(bucket).slice(0,n));
+  }
+
+  // Deep-copy and shuffle MC choices, shuffle combined
+  const processed=drawn.map(q=>{
+    if(q.type==="mc"){
+      const shuffled=fisherYates(q.choices.map((c,i)=>({text:c,orig:i})));
+      const newCorrect=shuffled.findIndex(c=>c.orig===q.correct);
+      return {...q,shuffledChoices:shuffled.map(c=>c.text),shuffledCorrect:newCorrect};
+    }
+    if(q.type==="wo"){
+      return {...q,shuffledTiles:fisherYates(q.tiles)};
+    }
+    return {...q};
+  });
+
+  return fisherYates(processed);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────────────────────────────────────
+let questions=drawQuestions();
+let TOTAL=questions.length;
+let current=0;
+// answers: for mc → chosen index; for wo → array of placed chunks; for tr → string
+let answers=Array(TOTAL).fill(null);
+// wo placed/pool per question
+let woState={}; // { qIndex: { placed:[], pool:[] } }
+// flag-for-review state per question, keyed the same way as woState
+let flags={}; // { qIndex: true }
+let submitted=false;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// IN-PROGRESS PERSISTENCE
+// A refresh or an accidental back-swipe used to wipe the attempt and re-draw a
+// different 30 questions. Persist the draw itself alongside the answers so the
+// student comes back to the exact test they were sitting.
+// ─────────────────────────────────────────────────────────────────────────────
+const STORE_KEY="lexora:present-continuous-beginner:v1:"+((window.LEXORA_TEST&&window.LEXORA_TEST.attemptId)||"local");
+
+function saveState(){
+  if(submitted) return;
+  try{
+    localStorage.setItem(STORE_KEY,JSON.stringify({questions,answers,current,woState,flags}));
+  }catch(e){/* private mode / quota — the test still works, just without resume */}
+}
+
+function clearState(){
+  try{localStorage.removeItem(STORE_KEY);}catch(e){}
+}
+
+// A saved question must still carry everything the renderer and grader reach
+// for. Valid JSON is not the same as a usable attempt: `{"questions":[null]}`
+// parses fine, passes an Array.isArray check, and then throws on the first
+// render — stranding the student on a blank exam with no way back. Anything
+// that fails this check is discarded in favour of a fresh draw.
+function validQuestion(q){
+  if(!q||typeof q!=="object") return false;
+  if(typeof q.id==="undefined") return false;
+  // Element types matter as much as the array itself: canon() does
+  // (s||"").toLowerCase(), so a single non-string inside `accepted`, `accept` or
+  // `tiles` throws during GRADING — which happens after submitTest() has already
+  // set submitted=true and cleared the saved attempt. That is the one failure
+  // mode that both loses the work and returns no result, so these arrays are
+  // checked element by element rather than just for their shape.
+  if(q.type==="mc") return strings(q.shuffledChoices)&&q.shuffledChoices.length>0
+    // Only labels A–D are defined, so a longer restored list renders blanks.
+    &&q.shuffledChoices.length<=MC_MAX_CHOICES
+    // Out of range would render a question nobody can answer correctly.
+    &&Number.isInteger(q.shuffledCorrect)&&q.shuffledCorrect>=0
+    &&q.shuffledCorrect<q.shuffledChoices.length
+    &&typeof q.prompt==="string";
+  if(q.type==="wo") return strings(q.shuffledTiles)&&q.shuffledTiles.length>0
+    &&strings(q.tiles)&&q.tiles.length>0
+    // `accept` is optional, but gradeQuestion() feeds it straight to canon().
+    &&(q.accept===undefined||strings(q.accept));
+  if(q.type==="tr") return strings(q.accepted)&&q.accepted.length>0
+    &&typeof q.uz==="string";
+  return false;
+}
+
+const MC_MAX_CHOICES=4; // matches the A–D labels the renderer defines
+function strings(v){return Array.isArray(v)&&v.every(x=>typeof x==="string");}
+
+// Rejecting a bad *question* is not enough: a well-formed question carrying a
+// malformed ANSWER or woState entry still throws later, and worst of all it
+// throws inside submitTest() — which has already set submitted=true and wiped
+// the saved attempt before grading. That combination loses the student's work
+// and gives them no result. So coerce every restored answer to the shape its
+// question type expects, dropping anything that doesn't fit rather than
+// trusting it. A dropped answer costs one question; a throw costs the attempt.
+function sanitizeRestored(){
+  answers=questions.map((q,i)=>{
+    const a=answers[i];
+    if(a===null||a===undefined) return null;
+    if(q.type==="mc") return Number.isInteger(a)&&a>=0&&a<q.shuffledChoices.length?a:null;
+    if(q.type==="wo") return Array.isArray(a)&&a.every(t=>typeof t==="string")?a:null;
+    return typeof a==="string"?a:null; // tr — canon() would throw on a non-string
+  });
+  const clean={};
+  questions.forEach((q,i)=>{
+    if(q.type!=="wo") return;
+    const s=woState[i];
+    // renderWO only rebuilds this when it is falsy, so a truthy-but-wrong shape
+    // like {} would survive and throw on state.placed.length.
+    if(!s||typeof s!=="object") return;
+    if(!strings(s.placed)||!strings(s.pool)) return;
+    // placed + pool must still account for exactly this question's tiles, and
+    // the stored answer must match what the tiles show. Otherwise a tampered
+    // snapshot can display a finished sentence while grading it unanswered, or
+    // show empty tiles while grading a hidden answer — the student would see one
+    // thing and be marked on another.
+    if(!sameTiles(s.placed.concat(s.pool),q.shuffledTiles)) return;
+    const a=answers[i];
+    if(a!==null&&!sameOrder(a,s.placed)) return;
+    clean[i]=s;
+  });
+  woState=clean;
+  // Drop any WO answer whose tile state was just rejected, so the two can never
+  // disagree after sanitizing.
+  questions.forEach((q,i)=>{
+    if(q.type==="wo"&&answers[i]!==null&&!clean[i]) answers[i]=null;
+  });
+}
+
+function sameOrder(a,b){
+  return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((x,i)=>x===b[i]);
+}
+
+// Multiset comparison — tiles legitimately repeat ("is", "the"), so sorting and
+// comparing beats any set-based check.
+function sameTiles(a,b){
+  if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length) return false;
+  const x=[...a].sort(),y=[...b].sort();
+  return x.every((v,i)=>v===y[i]);
+}
+
+function restoreState(){
+  let saved;
+  try{saved=JSON.parse(localStorage.getItem(STORE_KEY)||"null");}catch(e){return false;}
+  if(!saved||!Array.isArray(saved.questions)||!saved.questions.length) return false;
+  if(!Array.isArray(saved.answers)||saved.answers.length!==saved.questions.length) return false;
+  if(!saved.questions.every(validQuestion)) return false;
+  questions=saved.questions;
+  TOTAL=questions.length;
+  answers=saved.answers;
+  woState=saved.woState&&typeof saved.woState==="object"?saved.woState:{};
+  flags=saved.flags&&typeof saved.flags==="object"?saved.flags:{};
+  current=Number.isInteger(saved.current)&&saved.current>=0&&saved.current<TOTAL?saved.current:0;
+  sanitizeRestored();
+  return true;
+}
+
+window.addEventListener("beforeunload",e=>{
+  if(submitted) return;
+  if(!answers.some(a=>a!==null)) return;
+  e.preventDefault();
+  e.returnValue="";
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RENDER ENGINE
+// ─────────────────────────────────────────────────────────────────────────────
+function renderQuestion(opts){
+  const q=questions[current];
+  const idx=current;
+
+  // Header meta
+  document.getElementById("qNum").textContent=`Question ${idx+1} of ${TOTAL}`;
+  document.title=`Q${idx+1}/${TOTAL} — Present Continuous | Lexora`;
+
+  // Progress — count the question you are on, so the last one reads 100%.
+  const pct=Math.round(((idx+1)/TOTAL)*100);
+  document.getElementById("progressFill").style.width=pct+"%";
+  document.getElementById("progressBar").setAttribute("aria-valuenow",pct);
+
+  // Badge
+  const badge=document.getElementById("qBadge");
+  const labels={mc:"Multiple Choice",wo:"Word Order",tr:"Translation"};
+  const cls={mc:"badge-mc",wo:"badge-wo",tr:"badge-tr"};
+  badge.textContent=labels[q.type];
+  badge.className="q-type-badge "+cls[q.type];
+
+  // Prompt
+  const promptEl=document.getElementById("qPrompt");
+  if(q.type==="tr") promptEl.textContent=q.uz;
+  else promptEl.textContent=q.prompt;
+
+  // Body
+  const body=document.getElementById("qBody");
+  body.innerHTML="";
+
+  if(q.type==="mc") renderMC(q,idx,body);
+  else if(q.type==="wo") renderWO(q,idx,body);
+  else renderTR(q,idx,body);
+
+  // Free navigation: a student moves between questions from the palette above,
+  // in any order, at any time before submitting. There is no Previous/Next pair
+  // and no linear progression, so "Review answers" is always available rather
+  // than appearing only on the last question.
+
+  updateFlagButton();
+  updateAnsweredCount();
+  saveState();
+
+  // Moving between questions replaces the card in place. Put focus on the new
+  // prompt so it is read out and so Tab continues from the right place.
+  if(opts&&opts.focus) promptEl.focus();
+}
+
+// ── MC ──
+function renderMC(q,idx,body){
+  const hint=document.createElement("p");
+  hint.className="q-hint";
+  hint.textContent="Tap the correct word to fill the gap.";
+  body.appendChild(hint);
+  const grp=document.createElement("div");
+  grp.role="radiogroup";
+  grp.setAttribute("aria-label","Choose the correct option");
+  grp.className="mc-group";
+  const letters=["A","B","C","D"];
+
+  q.shuffledChoices.forEach((text,ci)=>{
+    const opt=document.createElement("div");
+    opt.className="mc-option";
+    opt.setAttribute("role","radio");
+    const checked=(answers[idx]===ci);
+    opt.setAttribute("aria-checked",checked?"true":"false");
+    opt.setAttribute("tabindex",checked||(answers[idx]===null && ci===0)?0:-1);
+    opt.dataset.ci=ci;
+    opt.innerHTML=`
+      <div class="mc-indicator">
+        <svg width="10" height="8" viewBox="0 0 10 8" fill="none" aria-hidden="true">
+          <path d="M1 4l3 3 5-6" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <span class="mc-letter">${letters[ci]}</span>
+      <span class="mc-text">${esc(text)}</span>`;
+    opt.addEventListener("click",()=>selectMC(idx,ci));
+    opt.addEventListener("keydown",e=>{
+      if(e.key===" "||e.key==="Enter"){e.preventDefault();selectMC(idx,ci);}
+      if(e.key==="ArrowDown"||e.key==="ArrowRight"){e.preventDefault();moveMCFocus(grp,1);}
+      if(e.key==="ArrowUp"||e.key==="ArrowLeft"){e.preventDefault();moveMCFocus(grp,-1);}
+    });
+    grp.appendChild(opt);
+  });
+
+  body.appendChild(grp);
+}
+
+function moveMCFocus(grp,dir){
+  const opts=[...grp.querySelectorAll(".mc-option")];
+  const cur=opts.findIndex(o=>o===document.activeElement);
+  const next=(cur+dir+opts.length)%opts.length;
+  opts[next].focus();
+}
+
+function selectMC(idx,ci){
+  answers[idx]=ci;
+  // re-render just the options
+  const grp=document.getElementById("qBody").querySelector(".mc-group");
+  if(!grp) return;
+  grp.querySelectorAll(".mc-option").forEach(opt=>{
+    const oci=parseInt(opt.dataset.ci);
+    const sel=(oci===ci);
+    opt.setAttribute("aria-checked",sel?"true":"false");
+    opt.setAttribute("tabindex",sel?0:-1);
+  });
+  updateAnsweredCount();
+}
+
+// ── WO ──
+function renderWO(q,idx,body){
+  if(!woState[idx]){
+    woState[idx]={placed:[],pool:[...q.shuffledTiles]};
+  }
+  const state=woState[idx];
+
+  const instr=document.createElement("p");
+  instr.className="q-hint";
+  instr.textContent="Tap the words in the correct order to make a sentence. Tap a word again to send it back.";
+  body.appendChild(instr);
+
+  const answerArea=document.createElement("div");
+  answerArea.className="wo-answer-area"+(state.placed.length?" has-tiles":"");
+  answerArea.setAttribute("aria-label","Your sentence");
+  answerArea.id="woAnswer_"+idx;
+
+  const pool=document.createElement("div");
+  pool.className="wo-pool";
+  pool.setAttribute("aria-label","Available word tiles");
+  pool.id="woPool_"+idx;
+
+  function refreshWO(){
+    answerArea.innerHTML="";
+    answerArea.className="wo-answer-area"+(state.placed.length?" has-tiles":"");
+    pool.innerHTML="";
+
+    state.placed.forEach((chunk,pi)=>{
+      const t=document.createElement("button");
+      t.className="tile placed";
+      t.textContent=chunk;
+      t.setAttribute("aria-label","Remove: "+chunk);
+      t.addEventListener("click",()=>{
+        state.placed.splice(pi,1);
+        state.pool.push(chunk);
+        answers[idx]=state.placed.length>0?[...state.placed]:null;
+        updateAnsweredCount();
+        refreshWO();
+      });
+      answerArea.appendChild(t);
+    });
+
+    state.pool.forEach((chunk,pi)=>{
+      const t=document.createElement("button");
+      t.className="tile";
+      t.textContent=chunk;
+      t.setAttribute("aria-label","Add: "+chunk);
+      t.addEventListener("click",()=>{
+        state.placed.push(chunk);
+        state.pool.splice(pi,1);
+        answers[idx]=[...state.placed];
+        updateAnsweredCount();
+        refreshWO();
+      });
+      pool.appendChild(t);
+    });
+  }
+
+  const resetBtn=document.createElement("button");
+  resetBtn.className="wo-reset";
+  resetBtn.textContent="Clear / Reset";
+  resetBtn.setAttribute("aria-label","Reset word order");
+  resetBtn.addEventListener("click",()=>{
+    state.placed=[];
+    state.pool=[...q.shuffledTiles];
+    answers[idx]=null;
+    updateAnsweredCount();
+    refreshWO();
+  });
+
+  refreshWO();
+  body.appendChild(answerArea);
+  body.appendChild(pool);
+  body.appendChild(resetBtn);
+}
+
+// ── TR ──
+function renderTR(q,idx,body){
+  const label=document.createElement("label");
+  label.className="tr-label";
+  label.setAttribute("for","trInput_"+idx);
+  label.textContent="Write this sentence in English:";
+  body.appendChild(label);
+
+  const input=document.createElement("input");
+  input.type="text";
+  input.className="tr-input";
+  input.id="trInput_"+idx;
+  input.placeholder="Your English translation…";
+  input.autocomplete="off";
+  input.autocorrect="off";
+  input.autocapitalize="off";
+  input.spellcheck=false;
+  if(answers[idx]!==null) input.value=answers[idx];
+  input.addEventListener("input",()=>{
+    const v=input.value.trim();
+    answers[idx]=v.length>0?v:null;
+    updateAnsweredCount();
+  });
+  body.appendChild(input);
+
+  const hint=document.createElement("p");
+  hint.className="tr-hint";
+  hint.textContent="Use am / is / are + verb-ing. Short forms like isn't and I'm are fine.";
+  body.appendChild(hint);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FLAG FOR REVIEW
+// ─────────────────────────────────────────────────────────────────────────────
+function toggleFlag(){
+  flags[current]=!flags[current];
+  updateFlagButton();
+  renderPaletteGrid(document.getElementById("paletteGrid"),{highlightCurrent:true});
+  saveState();
+}
+
+function updateFlagButton(){
+  const btn=document.getElementById("flagBtn");
+  if(!btn) return;
+  const on=!!flags[current];
+  btn.setAttribute("aria-pressed",on?"true":"false");
+  btn.classList.toggle("on",on);
+  document.getElementById("flagBtnText").textContent=on?"Flagged":"Flag for review";
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// QUESTION PALETTE
+// ─────────────────────────────────────────────────────────────────────────────
+function paletteItems(){
+  return questions.map((q,i)=>({
+    answered: answers[i]!==null && answers[i]!==undefined,
+    flagged: !!flags[i]
+  }));
+}
+
+// Shared renderer for both the in-test palette and the review-screen palette.
+// Flagged is a corner marker (not just a colour swap) so it stays legible
+// stacked on top of "answered" — a question can be both.
+function renderPaletteGrid(gridEl,opts){
+  if(!gridEl) return;
+  opts=opts||{};
+  const items=paletteItems();
+  gridEl.innerHTML="";
+  items.forEach((item,i)=>{
+    const btn=document.createElement("button");
+    btn.type="button";
+    const isCurrent=!!opts.highlightCurrent && i===current;
+    let cls="palette-tile";
+    if(isCurrent) cls+=" is-current";
+    else if(item.answered) cls+=" is-answered";
+    btn.className=cls;
+    if(isCurrent) btn.setAttribute("aria-current","true");
+    btn.setAttribute("aria-label",`Question ${i+1}, ${item.answered?"answered":"not answered"}${item.flagged?", flagged for review":""}`);
+    btn.innerHTML=String(i+1)+(item.flagged?'<span class="palette-flag-dot" aria-hidden="true"></span>':"");
+    btn.addEventListener("click",()=>jumpToQuestion(i));
+    gridEl.appendChild(btn);
+  });
+}
+
+function jumpToQuestion(i){
+  if(i<0||i>=TOTAL) return;
+  current=i;
+  showScreen("screenTest");
+  renderQuestion({focus:true});
+}
+
+// Navigation is the palette's job alone — jumpToQuestion above. The old
+// navigate(±1) / handleNextClick pair went with the Previous/Next row.
+
+function updateAnsweredCount(){
+  const n=answers.filter(a=>a!==null).length;
+  document.getElementById("answeredCount").textContent=n;
+  document.getElementById("answeredTotal").textContent=TOTAL;
+  const paletteGrid=document.getElementById("paletteGrid");
+  if(paletteGrid) renderPaletteGrid(paletteGrid,{highlightCurrent:true});
+  const paletteCount=document.getElementById("paletteCount");
+  if(paletteCount) paletteCount.textContent=`${n}/${TOTAL} answered`;
+  saveState();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// REVIEW
+// Pre-submit checkpoint: lets a student see the whole attempt at a glance
+// before the point of no return, rather than discovering a skipped question
+// only after the confirm screen has already fired.
+// ─────────────────────────────────────────────────────────────────────────────
+function questionLabel(q){
+  if(q.type==="tr") return q.uz;
+  if(q.type==="wo") return q.tiles.join(" / ");
+  return q.prompt;
+}
+
+function goReview(){
+  const items=paletteItems();
+  const answeredN=items.filter(i=>i.answered).length;
+  const flaggedN=items.filter(i=>i.flagged).length;
+  const unansweredN=items.length-answeredN;
+
+  document.getElementById("reviewSummary").textContent=`${answeredN} answered · ${unansweredN} unanswered · ${flaggedN} flagged`;
+  document.getElementById("reviewWarning").classList.toggle("hidden",unansweredN===0);
+
+  renderPaletteGrid(document.getElementById("reviewPaletteGrid"),{highlightCurrent:false});
+  document.getElementById("reviewPaletteCount").textContent=`${answeredN}/${TOTAL} answered`;
+
+  const list=document.getElementById("reviewList");
+  list.innerHTML="";
+  items.forEach((item,i)=>{
+    const row=document.createElement("button");
+    row.type="button";
+    row.className="review-row";
+    row.setAttribute("aria-label",`Question ${i+1}, ${item.answered?"answered":"not answered"}${item.flagged?", flagged for review":""}. Go to question ${i+1}.`);
+    row.innerHTML=`
+      <span class="review-row-num">${i+1}</span>
+      <span class="review-row-label">${esc(questionLabel(questions[i]))}</span>
+      ${item.flagged?'<span class="review-row-flag" aria-hidden="true"></span>':""}
+      <span class="review-row-status ${item.answered?"ok":"warn"}">${item.answered?"Answered":"Unanswered"}</span>
+      <span class="review-row-go" aria-hidden="true">Go to →</span>`;
+    row.addEventListener("click",()=>jumpToQuestion(i));
+    list.appendChild(row);
+  });
+
+  saveState();
+  showScreen("screenReview","reviewHeading");
+}
+
+function backToTest(){
+  showScreen("screenTest");
+  renderQuestion({focus:true});
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CONFIRM
+// ─────────────────────────────────────────────────────────────────────────────
+function goConfirm(){
+  const n=answers.filter(a=>a!==null).length;
+  document.getElementById("confirmMsg").textContent=`You answered ${n} of ${TOTAL} questions. ${n<TOTAL?"("+(TOTAL-n)+" unanswered) ":""}Submit your answers now?`;
+  showScreen("screenConfirm","confirmHeading");
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GRADE + RESULTS
+// ─────────────────────────────────────────────────────────────────────────────
+function gradeQuestion(q,idx){
+  const ans=answers[idx];
+  if(ans===null||ans===undefined) return false;
+  if(q.type==="mc") return ans===q.shuffledCorrect;
+  if(q.type==="wo"){
+    if(!Array.isArray(ans)) return false;
+    if(ans.length!==q.tiles.length) return false;
+    // Some sentences have more than one correct order ("Are you waiting for the
+    // bus" / "You are waiting for the bus"), so compare the built sentence
+    // against tiles plus any alternates rather than tile-by-tile.
+    const built=canon(ans.join(" "));
+    return [q.tiles.join(" ")].concat(q.accept||[]).some(a=>canon(a)===built);
+  }
+  if(q.type==="tr"){
+    const c=canon(ans);
+    return q.accepted.some(a=>canon(a)===c);
+  }
+  return false;
+}
+
+let postInFlight=false;
+let postSucceeded=false;
+let finalScore=0;
+
+function submitTest(){
+  if(submitted) return;
+  submitted=true;
+  clearState(); // the attempt is over — don't resume it on a later visit
+  document.getElementById("btnFinalSubmit").disabled=true;
+
+  const results=questions.map((q,idx)=>({q,idx,correct:gradeQuestion(q,idx)}));
+  const total=results.filter(r=>r.correct).length;
+  finalScore=total;
+
+  // Breakdown
+  const mc=results.filter(r=>r.q.type==="mc");
+  const wo=results.filter(r=>r.q.type==="wo");
+  const tr=results.filter(r=>r.q.type==="tr");
+  const mcC=mc.filter(r=>r.correct).length;
+  const woC=wo.filter(r=>r.correct).length;
+  const trC=tr.filter(r=>r.correct).length;
+
+  // Score display
+  document.getElementById("scoreBig").textContent=total;
+  document.getElementById("scoreDenom").textContent=TOTAL;
+  document.getElementById("scorePct").textContent=Math.round((total/TOTAL)*100)+"% correct";
+
+  // Test is done — show the progress bar as complete.
+  document.getElementById("progressFill").style.width="100%";
+  document.getElementById("progressBar").setAttribute("aria-valuenow",100);
+
+  // Breakdown grid
+  const grid=document.getElementById("breakdownGrid");
+  grid.innerHTML=`
+    <div class="breakdown-item">
+      <div class="num">${mcC}<span style="font-size:.9rem;color:var(--ink-soft)">/${mc.length}</span></div>
+      <div class="lbl">Multiple Choice</div>
+    </div>
+    <div class="breakdown-item">
+      <div class="num">${woC}<span style="font-size:.9rem;color:var(--ink-soft)">/${wo.length}</span></div>
+      <div class="lbl">Word Order</div>
+    </div>
+    <div class="breakdown-item">
+      <div class="num">${trC}<span style="font-size:.9rem;color:var(--ink-soft)">/${tr.length}</span></div>
+      <div class="lbl">Translation</div>
+    </div>`;
+
+  showScreen("screenResults","scoreBig");
+  window.scrollTo({top:0,behavior:"smooth"});
+
+  postScore();
+}
+
+// What the student actually answered, as plain text the server can re-grade
+// against its own key. Choice INDEXES would be meaningless server-side because
+// the options are shuffled per attempt, so send the chosen text.
+function answerPayload(){
+  return questions.map((q,i)=>{
+    const a=answers[i];
+    let value=null;
+    if(a!==null&&a!==undefined){
+      if(q.type==="mc") value=q.shuffledChoices[a];
+      else if(q.type==="wo") value=Array.isArray(a)?a.join(" "):null;
+      else value=String(a);
+    }
+    return {id:q.id,value:value};
+  });
+}
+
+// Send the score to the platform. A failure here used to be swallowed, so a
+// student could see their result while the server never recorded it — say so
+// out loud instead, and let them retry.
+function postScore(){
+  const cfg=window.LEXORA_TEST;
+  if(!cfg||!cfg.attemptId||!cfg.submitUrl) return; // opened standalone, nothing to post to
+  if(postInFlight||postSucceeded) return;
+
+  postInFlight=true;
+  setSubmitStatus("pending","Saving your result…");
+
+  fetch(cfg.submitUrl,{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({
+      attemptId:cfg.attemptId,
+      skills:[{skill:"GRAMMAR",correct:finalScore,total:TOTAL}],
+      // The server re-grades these and ignores the score above when it holds a
+      // key for this test — the client's number is a display value, not a claim.
+      answers:answerPayload()
+    })
+  })
+    .then(res=>res.ok?res.json().catch(()=>({})):Promise.reject(new Error("HTTP "+res.status)))
+    .then(data=>{
+      postSucceeded=true;
+      // The server refuses to score the same attempt twice. If this was a
+      // repeat visit, say that plainly rather than implying fresh XP.
+      setSubmitStatus("saved",data&&data.alreadySubmitted
+        ?"You already completed this test. This attempt was not scored again."
+        :"Result saved to your Lexora account.");
+    })
+    .catch(()=>{
+      setSubmitStatus("error","We couldn't save your result. Check your connection and try again — don't close this page yet.");
+    })
+    .finally(()=>{postInFlight=false;});
+}
+
+function setSubmitStatus(kind,msg){
+  const box=document.getElementById("submitStatus");
+  document.getElementById("submitStatusText").textContent=msg;
+  box.classList.remove("hidden");
+  box.classList.toggle("saved",kind==="saved");
+  box.classList.toggle("errorState",kind==="error");
+  document.getElementById("btnRetrySubmit").disabled=(kind==="pending");
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SCREEN SWITCH
+// ─────────────────────────────────────────────────────────────────────────────
+// Screens swap in place, so move focus into the new one — otherwise a keyboard
+// or screen-reader user is left on a button that no longer exists.
+function showScreen(id,focusId){
+  document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  if(focusId){
+    const target=document.getElementById(focusId);
+    if(target) target.focus();
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// UTILS
+// ─────────────────────────────────────────────────────────────────────────────
+function esc(s){
+  return String(s)
+    .replace(/&/g,"&amp;")
+    .replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;")
+    .replace(/'/g,"&#39;");
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// BOOT
+// ─────────────────────────────────────────────────────────────────────────────
+// Last line of defence: validQuestion() rejects the shapes we know about, but a
+// student who cannot render ANY question has no way to sit the exam. If a
+// restored attempt still blows up, throw it away and start a clean draw rather
+// than leaving them on a dead screen.
+restoreState(); // resume an interrupted attempt, if there is one
+try{
+  renderQuestion();
+}catch(e){
+  console.error("[Lexora] restored attempt failed to render — starting a fresh draw.",e);
+  clearState();
+  questions=drawQuestions();
+  TOTAL=questions.length;
+  answers=Array(TOTAL).fill(null);
+  woState={};
+  flags={};
+  current=0;
+  renderQuestion();
+}
+// The palette stays open at every width. It used to collapse under 640px, which
+// was fine while Previous/Next existed — now it is the only way to move between
+// questions, and a phone student who never expands it would be stuck on Q1.
+</script>
+</body>
+</html>
