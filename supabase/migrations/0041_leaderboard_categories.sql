@@ -221,7 +221,7 @@ begin
         end as movement_dir,
         case
           when not q.had_history then null
-          else abs(q.rnk_past - q.rnk_now)
+          else abs(q.rnk_past - q.rnk_now)::int
         end as movement_n
       from qualified q
     ),
