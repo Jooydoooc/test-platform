@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   Award,
   BookOpen,
@@ -10,10 +9,10 @@ import {
   Compass,
   Flame,
   Headphones,
-  LogOut,
   Medal,
   Mic,
   PenLine,
+  RefreshCw,
   Sparkles,
   Star,
   Target,
@@ -32,7 +31,8 @@ import {
 } from "@/lib/badges";
 import { Check, Lock } from "lucide-react";
 import { Badge, Button, Card, LinkButton, ProgressBar } from "@/components/ui";
-import { logout, useSession } from "@/lib/auth";
+import { ErrorState, HeroStat, HeroStats, PageHero } from "@/components/ui/page-hero";
+import { useSession } from "@/lib/auth";
 import { groupOf, useAttempts, useTests } from "@/lib/store";
 import { useStudentXp } from "@/lib/xp";
 import { TEST_GROUPS, type Attempt } from "@/lib/types";
@@ -143,7 +143,6 @@ const GROUP_TO_SKILL: Record<string, string> = {
 
 export default function DashboardPage() {
   const { user, loading } = useSession();
-  const router = useRouter();
 
   // ---------------------------------------------------------------------------
   // Legacy localStorage data (always loaded; used as fallback when Supabase is
@@ -227,13 +226,20 @@ export default function DashboardPage() {
     !loadTimedOut &&
     (attLoading || masteryLoading || streakLoading || badgesLoading);
 
-  // True when the attempts fetch itself failed, OR the 8s safety-net timeout
-  // fired while it was still loading. Stats, the "have you done anything"
-  // empty-state gate, momentum, activity and the daily goal all derive from
-  // realAttempts, so neither a failed fetch nor a stalled one may be allowed
-  // to masquerade as "brand-new account, 0 tests taken".
-  const attemptsUnavailable =
-    SUPABASE_ENABLED && (attemptsError || (loadTimedOut && attLoading));
+  // A real failure (the fetch itself errored) is different from a stall (the
+  // 8s safety-net fired while the request was still in flight) — the first
+  // means something broke and a reload is the fix; the second might still
+  // resolve on its own. Collapsing them used to show "we couldn't load your
+  // dashboard" for a connection that was merely slow.
+  const attemptsFailed = SUPABASE_ENABLED && Boolean(attemptsError);
+  const attemptsStalled =
+    SUPABASE_ENABLED && loadTimedOut && attLoading && !attemptsError;
+
+  // True for either case. Stats, the "have you done anything" empty-state
+  // gate, momentum, activity and the daily goal all derive from realAttempts,
+  // so neither may be allowed to masquerade as "brand-new account, 0 tests
+  // taken".
+  const attemptsUnavailable = attemptsFailed || attemptsStalled;
 
   // ---------------------------------------------------------------------------
   // Stats: sourced from Supabase when enabled, localStorage otherwise.
@@ -567,75 +573,36 @@ export default function DashboardPage() {
   }
 
   const initial = user.name.trim().charAt(0).toUpperCase() || "?";
-  function signOut() {
-    logout();
-    router.replace("/login");
-  }
 
   const started = stats.count > 0;
 
   return (
     <div className="space-y-6">
       {/* ============ Hero ============ */}
-      <header className="relative overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-br from-slate-900 via-brand-900 to-brand-800 p-6 text-white shadow-card-hover sm:p-8">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-brand-500/30 blur-3xl motion-reduce:hidden" />
-        <div className="pointer-events-none absolute -bottom-28 left-16 h-64 w-64 rounded-full bg-amber-400/10 blur-3xl motion-reduce:hidden" />
-        <div className="relative">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <span
-                aria-hidden
-                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-2xl font-bold ring-1 ring-inset ring-white/25"
-              >
-                {initial}
-              </span>
-              <div>
-                <p className="text-sm text-brand-100/80">{greeting()},</p>
-                <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-                  {user.name}
-                </h1>
-                <div className="mt-1 flex items-center gap-2 text-xs text-brand-100/80">
-                  <span>@{user.username}</span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 font-semibold ring-1 ring-inset ring-white/20">
-                    <Award className="h-3 w-3" />
-                    {level.name}
-                  </span>
-                </div>
-              </div>
-            </div>
-            <Button
-              variant="secondary"
-              onClick={signOut}
-              className="!border-white/25 !bg-white/10 !text-white hover:!bg-white/20"
-            >
-              <LogOut className="h-4 w-4" />
-              Log out
-            </Button>
-          </div>
-
-          {/* Level progress */}
-          <div className="mt-6">
-            <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-brand-100/90">
-              <span className="inline-flex items-center gap-1.5">
-                <Zap className="h-3.5 w-3.5" />
-                {displayXp.toLocaleString()} XP
-              </span>
-              <span>
-                {level.next
-                  ? `${level.toNext.toLocaleString()} XP to ${level.next.name}`
-                  : "Max level reached"}
-              </span>
-            </div>
-            <div className="h-2 overflow-hidden rounded-full bg-white/15">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-amber-300 to-amber-400 transition-[width] duration-500 motion-reduce:transition-none"
-                style={{ width: `${level.progress}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Stat tiles — sourced from real Supabase data when enabled */}
-          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {/* Sign-out lives in the top-bar account menu (SiteHeader) — the hero
+          doesn't duplicate it. */}
+      <PageHero
+        leading={
+          <span
+            aria-hidden
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-2xl font-bold ring-1 ring-inset ring-white/25"
+          >
+            {initial}
+          </span>
+        }
+        kicker={`${greeting()},`}
+        title={user.name}
+        description={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <span>@{user.username}</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 font-semibold ring-1 ring-inset ring-white/20">
+              <Award className="h-3 w-3" />
+              {level.name}
+            </span>
+          </span>
+        }
+        aside={
+          <HeroStats>
             <HeroStat
               icon={Flame}
               label="Day streak"
@@ -656,26 +623,44 @@ export default function DashboardPage() {
               label="Tests taken"
               value={attemptsUnavailable ? "Unavailable" : stats.tests}
             />
+          </HeroStats>
+        }
+      >
+        {/* Level progress */}
+        <div>
+          <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-white/90">
+            <span className="inline-flex items-center gap-1.5">
+              <Zap className="h-3.5 w-3.5" />
+              {displayXp.toLocaleString()} XP
+            </span>
+            <span>
+              {level.next
+                ? `${level.toNext.toLocaleString()} XP to ${level.next.name}`
+                : "Max level reached"}
+            </span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-white/15">
+            <div
+              className="h-full rounded-full bg-accent-400 transition-[width] duration-500 motion-reduce:transition-none"
+              style={{ width: `${level.progress}%` }}
+            />
           </div>
         </div>
-      </header>
+      </PageHero>
 
-      {!started && attemptsUnavailable ? (
-        <Card className="flex flex-col items-center gap-3 py-12 text-center">
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
-            <Sparkles className="h-7 w-7" />
-          </span>
-          <h2 className="text-lg font-bold text-slate-900">
-            We couldn&apos;t load your dashboard
-          </h2>
-          <p className="max-w-sm text-sm text-slate-600">
-            Something went wrong fetching your progress. This is likely
-            temporary — try refreshing the page.
-          </p>
-          <Button onClick={() => window.location.reload()} className="mt-1">
-            Try again
-          </Button>
-        </Card>
+      {!started && attemptsFailed ? (
+        <ErrorState
+          icon={Sparkles}
+          title="We couldn't load your dashboard"
+          body="Something went wrong fetching your progress. This is usually temporary, so try again."
+          action={
+            <Button onClick={() => window.location.reload()}>
+              Try again
+            </Button>
+          }
+        />
+      ) : !started && attemptsStalled ? (
+        <StillLoadingState />
       ) : !started ? (
         <Card className="flex flex-col items-center gap-3 py-12 text-center">
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
@@ -792,7 +777,7 @@ export default function DashboardPage() {
               />
               <p className="mt-3 text-xs font-medium text-slate-500">
                 {goalDone >= dailyGoal
-                  ? "Goal smashed — see you tomorrow!"
+                  ? "Goal reached. See you tomorrow."
                   : streakError
                     ? `${dailyGoal - goalDone} to go · streak unavailable`
                     : `${dailyGoal - goalDone} to go · ${stats.streak}-day streak`}
@@ -816,7 +801,7 @@ export default function DashboardPage() {
                 </span>
               </div>
               <div className="grid items-center gap-4 sm:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
-                <SkillRadar data={skillProgress} />
+                <SkillRadar data={skillProgress} focusLabel={focus?.label} />
                 <div className="space-y-2.5">
                   {skillProgress.map((s) => (
                     <div key={s.group}>
@@ -918,7 +903,7 @@ export default function DashboardPage() {
                 {momentum === null
                   ? "Keep testing to see your weekly trend."
                   : momentum > 0
-                    ? "You're improving — keep the momentum."
+                    ? "You're improving. Keep it up."
                     : momentum < 0
                       ? "A dip this week. A focused session will turn it around."
                       : "Holding steady."}
@@ -997,7 +982,7 @@ export default function DashboardPage() {
                                 <p className="truncate text-xs font-bold text-slate-800">
                                   {def.name}
                                   <span className="sr-only">
-                                    {earned ? " — earned" : " — locked"}
+                                    {earned ? ", earned" : ", locked"}
                                   </span>
                                 </p>
                                 <p className="truncate text-[11px] text-slate-600">
@@ -1102,24 +1087,29 @@ function DashboardSkeleton() {
   );
 }
 
-function HeroStat({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: string | number;
-}) {
+// Distinct from ErrorState on purpose: the 8s safety-net firing while a
+// request is still in flight isn't a failure yet, and saying so would be
+// dishonest. This is a calmer, brand-toned "still working on it" notice —
+// nothing to retry, nothing broken, just slower than usual.
+function StillLoadingState() {
   return (
-    <div className="rounded-2xl bg-white/10 p-3.5 ring-1 ring-inset ring-white/15">
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-brand-100/80">
-        <Icon className="h-3.5 w-3.5" />
-        <span className="truncate">{label}</span>
-      </div>
-      <div className="mt-1 text-2xl font-extrabold tabular-nums leading-tight">
-        {value}
-      </div>
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white px-6 py-10 text-center shadow-card"
+    >
+      <span
+        aria-hidden
+        className="flex size-11 items-center justify-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-inset ring-brand-600/15"
+      >
+        <RefreshCw className="size-5 animate-spin motion-reduce:animate-none" />
+      </span>
+      <h2 className="mt-4 text-lg font-bold text-slate-900">
+        Still loading your dashboard
+      </h2>
+      <p className="mt-1.5 max-w-sm text-pretty text-sm leading-relaxed text-slate-600">
+        This is taking longer than usual. It should finish shortly.
+      </p>
     </div>
   );
 }
@@ -1157,8 +1147,13 @@ function GoalBtn({
 /** SVG radar/spider chart of per-skill mastery — the signature visual. */
 function SkillRadar({
   data,
+  focusLabel,
 }: {
   data: { label: string; avg: number; attempted: boolean }[];
+  /** The recommended focus skill (see `focus` above) — the one place this
+      chart is allowed to spend the gold accent, since it marks the specific
+      skill the "Focus area" card points at, not decoration. */
+  focusLabel?: string;
 }) {
   const size = 220;
   const c = size / 2;
@@ -1190,8 +1185,7 @@ function SkillRadar({
         <polygon
           key={frac}
           points={gridPoly(frac)}
-          fill="none"
-          stroke="#e2e8f0"
+          className="fill-none stroke-slate-200"
           strokeWidth={1}
         />
       ))}
@@ -1204,28 +1198,33 @@ function SkillRadar({
             y1={c}
             x2={x}
             y2={y}
-            stroke="#e2e8f0"
+            className="stroke-slate-200"
             strokeWidth={1}
           />
         );
       })}
       <polygon
         points={valuePoly}
-        fill="rgba(90,63,202,0.18)"
-        stroke="#5a3fca"
+        className="fill-brand-600/20 stroke-brand-600"
         strokeWidth={2}
         strokeLinejoin="round"
       />
       {data.map((d, i) => {
         const [x, y] = point(i, (r * Math.max(0, Math.min(100, d.avg))) / 100);
+        const isFocus = d.attempted && d.label === focusLabel;
         return (
           <circle
             key={i}
             cx={x}
             cy={y}
             r={d.attempted ? 3 : 2.5}
-            fill={d.attempted ? "#5a3fca" : "#ffffff"}
-            stroke="#5a3fca"
+            className={
+              isFocus
+                ? "fill-accent-500 stroke-accent-600"
+                : d.attempted
+                  ? "fill-brand-600 stroke-brand-600"
+                  : "fill-slate-50 stroke-brand-600"
+            }
             strokeWidth={d.attempted ? 0 : 1.5}
           />
         );

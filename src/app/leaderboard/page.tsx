@@ -2,9 +2,21 @@
 
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Flame, Gem, Trophy, TrendingUp, TrendingDown, Sparkles } from "lucide-react";
+import {
+  Flame,
+  Gem,
+  Trophy,
+  TrendingUp,
+  TrendingDown,
+  Sparkles,
+  Shield,
+  ChevronDown,
+  ChevronUp,
+  AlertTriangle,
+} from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui";
+import { PageHero, ErrorState } from "@/components/ui/page-hero";
 
 const PUBLIC_TOP_N = 5; // only the top N are shown publicly; each student always sees their own row
 
@@ -30,6 +42,13 @@ const CATEGORIES: { key: Category; label: string; usesPeriod: boolean }[] = [
   { key: "vocab", label: "Vocab champion", usesPeriod: true },
 ];
 
+// Only the first PRIMARY_CATEGORY_COUNT categories show as tabs by default —
+// the rest sit behind the "More rankings" disclosure (fewer tabs visible at
+// once; see critique P1 "6 category tabs + 3 period tabs at once"). XP, Top
+// score, and Most improved are the three a student checks most often: their
+// overall standing, their best result, and whether they're trending up.
+const PRIMARY_CATEGORY_COUNT = 3;
+
 const PERIODS: { key: Period; label: string }[] = [
   { key: "week", label: "This week" },
   { key: "month", label: "This month" },
@@ -43,7 +62,7 @@ const PERIODS: { key: Period; label: string }[] = [
 const EMPTY_COPY: Record<Category, string> = {
   xp: "No XP earned yet in this group for this period. Finish a task, test, or vocab review to get on the board.",
   top_score: "No graded results yet for this period. Take a test to appear here.",
-  most_improved: "Nobody has scores in both this month and last month yet — this fills in once you've completed graded work in two different months.",
+  most_improved: "Nobody has scores in both this month and last month yet. This fills in once you've completed graded work in two different months.",
   most_active: "No completed tasks yet for this period.",
   streak: "No active streaks right now. Keep a scheduled-session streak alive to appear here.",
   vocab: "Complete at least 3 vocabulary exercises to appear on this leaderboard.",
@@ -124,290 +143,39 @@ interface TierCountRpcRow {
   cnt: number;
 }
 
-/* ============================================================
-   Rank badges — brushed-metal to cut-crystal shields.
-   Each badge is a self-contained shield SVG that catches a
-   top-left light. The shared #bevel + #innerShadow filters
-   (rendered once via <BadgeDefs/>) give real specular relief
-   and gemstone refraction. Restyled from a dark glass mock to
-   sit on the app's light surfaces. Top-left is the light source.
-   XP-tier only: tiers are an XP concept, so these render on the
-   "XP" category only — other categories use a plain rank disc.
-   ============================================================ */
-function BadgeDefs() {
-  return (
-    <svg width="0" height="0" aria-hidden="true" style={{ position: "absolute" }}>
-      <defs>
-        <filter id="bevel" x="-40%" y="-40%" width="180%" height="180%">
-          <feGaussianBlur in="SourceAlpha" stdDeviation="2.2" result="blur" />
-          <feSpecularLighting in="blur" surfaceScale="4" specularConstant="0.85" specularExponent="14" lightingColor="#ffffff" result="spec">
-            <fePointLight x="-40" y="-60" z="90" />
-          </feSpecularLighting>
-          <feComposite in="spec" in2="SourceAlpha" operator="in" result="specClip" />
-          <feComposite in="SourceGraphic" in2="specClip" operator="arithmetic" k1="0" k2="1" k3="0.55" k4="0" />
-        </filter>
-        <filter id="innerShadow" x="-40%" y="-40%" width="180%" height="180%">
-          <feOffset dx="0" dy="3" />
-          <feGaussianBlur stdDeviation="2.5" result="off" />
-          <feComposite in="SourceAlpha" in2="off" operator="out" result="inv" />
-          <feFlood floodColor="#000000" floodOpacity="0.35" />
-          <feComposite in2="inv" operator="in" />
-          <feComposite in2="SourceGraphic" operator="over" />
-        </filter>
-        <filter id="grain" x="-20%" y="-20%" width="140%" height="140%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.012 0.9" numOctaves="2" seed="7" result="noise" />
-          <feColorMatrix in="noise" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.5 0" />
-        </filter>
-      </defs>
-    </svg>
-  );
-}
-
-const overlay = { mixBlendMode: "overlay" as const };
-const badgeSvg = { overflow: "visible" as const };
-
-const IronIcon = () => (
-  <svg viewBox="0 0 100 100" width="100%" height="100%" style={badgeSvg} aria-hidden="true">
-    <defs>
-      <linearGradient id="ironBody" x1="0.15" y1="0" x2="0.85" y2="1">
-        <stop offset="0%" stopColor="#7d828a" />
-        <stop offset="35%" stopColor="#4b4f56" />
-        <stop offset="70%" stopColor="#2c2e33" />
-        <stop offset="100%" stopColor="#1a1c1f" />
-      </linearGradient>
-      <linearGradient id="ironShine" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.55" />
-        <stop offset="45%" stopColor="#ffffff" stopOpacity="0" />
-      </linearGradient>
-      <clipPath id="ironClip">
-        <path d="M50 6 L80 19 L80 51 C80 72 67 85 50 93 C33 85 20 72 20 51 L20 19 Z" />
-      </clipPath>
-    </defs>
-    <path d="M50 6 L80 19 L80 51 C80 72 67 85 50 93 C33 85 20 72 20 51 L20 19 Z" fill="url(#ironBody)" stroke="#0e0f11" strokeWidth="1.6" filter="url(#bevel)" />
-    <rect x="15" y="5" width="70" height="90" filter="url(#grain)" clipPath="url(#ironClip)" opacity="0.4" style={overlay} />
-    <path d="M50 6 L80 19 L80 40 L20 40 L20 19 Z" fill="url(#ironShine)" opacity="0.7" />
-    <rect x="43" y="38" width="14" height="18" rx="2" fill="#0e0f11" opacity="0.55" />
-    <path d="M21 20 L21 50" stroke="#ffffff" strokeWidth="1" opacity="0.25" strokeLinecap="round" />
-    <ellipse cx="38" cy="24" rx="10" ry="5" fill="#ffffff" opacity="0.2" />
-  </svg>
-);
-
-const BronzeIcon = () => (
-  <svg viewBox="0 0 100 100" width="100%" height="100%" style={badgeSvg} aria-hidden="true">
-    <defs>
-      <linearGradient id="bronzeBody" x1="0.15" y1="0" x2="0.85" y2="1">
-        <stop offset="0%" stopColor="#e3a76a" />
-        <stop offset="30%" stopColor="#c17f42" />
-        <stop offset="65%" stopColor="#8f5726" />
-        <stop offset="100%" stopColor="#5c3a1f" />
-      </linearGradient>
-      <clipPath id="bronzeClip">
-        <path d="M50 6 L82 20 L82 52 C82 74 68 88 50 96 C32 88 18 74 18 52 L18 20 Z" />
-      </clipPath>
-    </defs>
-    <path d="M50 6 L82 20 L82 52 C82 74 68 88 50 96 C32 88 18 74 18 52 L18 20 Z" fill="url(#bronzeBody)" stroke="#43290f" strokeWidth="1.6" filter="url(#bevel)" />
-    <rect x="15" y="5" width="72" height="94" filter="url(#grain)" clipPath="url(#bronzeClip)" opacity="0.35" style={overlay} />
-    <path d="M50 6 L82 20 L82 42 L18 42 L18 20 Z" fill="#ffffff" opacity="0.16" />
-    <circle cx="50" cy="48" r="11" fill="#43290f" opacity="0.4" />
-    <circle cx="50" cy="48" r="11" fill="none" stroke="#f0c088" strokeWidth="1" opacity="0.5" />
-    <path d="M19 21 L19 51" stroke="#ffffff" strokeWidth="1" opacity="0.3" strokeLinecap="round" />
-    <ellipse cx="37" cy="22" rx="11" ry="5" fill="#ffffff" opacity="0.35" />
-  </svg>
-);
-
-const SilverIcon = () => (
-  <svg viewBox="0 0 100 100" width="100%" height="100%" style={badgeSvg} aria-hidden="true">
-    <defs>
-      <linearGradient id="silverBody" x1="0.15" y1="0" x2="0.85" y2="1">
-        <stop offset="0%" stopColor="#ffffff" />
-        <stop offset="30%" stopColor="#d7dde5" />
-        <stop offset="65%" stopColor="#9aa4b0" />
-        <stop offset="100%" stopColor="#5b6472" />
-      </linearGradient>
-      <clipPath id="silverClip">
-        <path d="M50 5 L84 20 L84 53 C84 76 69 90 50 97 C31 90 16 76 16 53 L16 20 Z" />
-      </clipPath>
-    </defs>
-    <path d="M50 5 L84 20 L84 53 C84 76 69 90 50 97 C31 90 16 76 16 53 L16 20 Z" fill="url(#silverBody)" stroke="#3d4450" strokeWidth="1.6" filter="url(#bevel)" />
-    <rect x="14" y="4" width="72" height="94" filter="url(#grain)" clipPath="url(#silverClip)" opacity="0.3" style={overlay} />
-    <path d="M50 16 L70 26 L70 52 C70 68 60 79 50 84 C40 79 30 68 30 52 L30 26 Z" fill="none" stroke="#3d4450" strokeWidth="1.4" opacity="0.55" />
-    <path d="M50 34 L58 46 L50 58 L42 46 Z" fill="#ffffff" opacity="0.65" />
-    <path d="M50 34 L58 46 L50 58 L42 46 Z" fill="none" stroke="#5b6472" strokeWidth="0.8" opacity="0.5" />
-    <path d="M17 21 L17 52" stroke="#ffffff" strokeWidth="1" opacity="0.35" strokeLinecap="round" />
-    <ellipse cx="38" cy="21" rx="12" ry="5.5" fill="#ffffff" opacity="0.5" />
-  </svg>
-);
-
-const GoldIcon = () => (
-  <svg viewBox="0 0 100 100" width="100%" height="100%" style={badgeSvg} aria-hidden="true">
-    <defs>
-      <linearGradient id="goldBody" x1="0.15" y1="0" x2="0.85" y2="1">
-        <stop offset="0%" stopColor="#fff2c2" />
-        <stop offset="28%" stopColor="#f4c95d" />
-        <stop offset="62%" stopColor="#c9922a" />
-        <stop offset="100%" stopColor="#8a6112" />
-      </linearGradient>
-      <radialGradient id="goldCore" cx="50%" cy="42%" r="55%">
-        <stop offset="0%" stopColor="#ffffff" />
-        <stop offset="55%" stopColor="#ffe08a" />
-        <stop offset="100%" stopColor="#c9922a" />
-      </radialGradient>
-      <clipPath id="goldClip">
-        <path d="M50 4 L86 21 L86 54 C86 77 70 91 50 98 C30 91 14 77 14 54 L14 21 Z" />
-      </clipPath>
-    </defs>
-    <path d="M50 4 L86 21 L86 54 C86 77 70 91 50 98 C30 91 14 77 14 54 L14 21 Z" fill="url(#goldBody)" stroke="#6b4a0d" strokeWidth="1.6" filter="url(#bevel)" />
-    <rect x="13" y="3" width="74" height="96" filter="url(#grain)" clipPath="url(#goldClip)" opacity="0.25" style={overlay} />
-    <path d="M50 30 L58 44 L50 58 L42 44 Z" fill="url(#goldCore)" />
-    <circle cx="50" cy="44" r="3" fill="#ffffff" opacity="0.9" />
-    <path d="M15 22 L15 53" stroke="#ffffff" strokeWidth="1" opacity="0.4" strokeLinecap="round" />
-    <ellipse cx="38" cy="20" rx="12" ry="5.5" fill="#ffffff" opacity="0.5" />
-  </svg>
-);
-
-const PlatinumIcon = () => (
-  <svg viewBox="0 0 100 100" width="100%" height="100%" style={badgeSvg} aria-hidden="true">
-    <defs>
-      <linearGradient id="platBody" x1="0.15" y1="0" x2="0.85" y2="1">
-        <stop offset="0%" stopColor="#e8fffb" />
-        <stop offset="30%" stopColor="#5fe3d6" />
-        <stop offset="65%" stopColor="#1f8a8a" />
-        <stop offset="100%" stopColor="#0f5c5c" />
-      </linearGradient>
-      <radialGradient id="platCore" cx="50%" cy="42%" r="60%">
-        <stop offset="0%" stopColor="#ffffff" />
-        <stop offset="55%" stopColor="#9bfff0" />
-        <stop offset="100%" stopColor="#1f8a8a" />
-      </radialGradient>
-    </defs>
-    <path d="M50 3 L88 21 L88 55 C88 78 71 92 50 99 C29 92 12 78 12 55 L12 21 Z" fill="url(#platBody)" stroke="#083f3f" strokeWidth="1.6" filter="url(#bevel)" />
-    <path d="M13 22 L13 54" stroke="#ffffff" strokeWidth="1" opacity="0.4" strokeLinecap="round" />
-    <polygon points="50,26 62,40 62,54 50,68 38,54 38,40" fill="url(#platCore)" filter="url(#innerShadow)" />
-    <polygon points="50,26 62,40 50,47 38,40" fill="#ffffff" opacity="0.55" />
-    <ellipse cx="38" cy="19" rx="12" ry="5.5" fill="#ffffff" opacity="0.5" />
-  </svg>
-);
-
-const DiamondIcon = () => (
-  <svg viewBox="0 0 100 100" width="100%" height="100%" style={badgeSvg} aria-hidden="true">
-    <defs>
-      <linearGradient id="diaBody" x1="0.15" y1="0" x2="0.85" y2="1">
-        <stop offset="0%" stopColor="#eaf3ff" />
-        <stop offset="30%" stopColor="#7fb1ff" />
-        <stop offset="65%" stopColor="#3454c9" />
-        <stop offset="100%" stopColor="#1b2e73" />
-      </linearGradient>
-      <radialGradient id="diaCore" cx="50%" cy="40%" r="65%">
-        <stop offset="0%" stopColor="#ffffff" />
-        <stop offset="50%" stopColor="#bfe0ff" />
-        <stop offset="100%" stopColor="#3454c9" />
-      </radialGradient>
-    </defs>
-    <path d="M50 2 L90 22 L90 56 C90 80 72 94 50 100 C28 94 10 80 10 56 L10 22 Z" fill="url(#diaBody)" stroke="#101c4a" strokeWidth="1.6" filter="url(#bevel)" />
-    <path d="M11 23 L11 55" stroke="#ffffff" strokeWidth="1" opacity="0.45" strokeLinecap="round" />
-    <polygon points="50,20 66,38 58,66 42,66 34,38" fill="url(#diaCore)" filter="url(#innerShadow)" />
-    <polygon points="50,20 66,38 50,48 34,38" fill="#ffffff" opacity="0.6" />
-    <line x1="50" y1="20" x2="50" y2="66" stroke="#101c4a" strokeWidth="0.9" opacity="0.4" />
-    <line x1="42" y1="38" x2="58" y2="38" stroke="#101c4a" strokeWidth="0.9" opacity="0.3" />
-    <ellipse cx="38" cy="18" rx="13" ry="6" fill="#ffffff" opacity="0.55" />
-  </svg>
-);
-
-const MasterIcon = () => (
-  <svg viewBox="0 0 100 100" width="100%" height="100%" style={badgeSvg} aria-hidden="true">
-    <defs>
-      <linearGradient id="masterBody" x1="0.15" y1="0" x2="0.85" y2="1">
-        <stop offset="0%" stopColor="#e6cfff" />
-        <stop offset="30%" stopColor="#9b4fd6" />
-        <stop offset="65%" stopColor="#5b1f8a" />
-        <stop offset="100%" stopColor="#33104f" />
-      </linearGradient>
-      <radialGradient id="masterCore" cx="50%" cy="45%" r="60%">
-        <stop offset="0%" stopColor="#ffffff" />
-        <stop offset="55%" stopColor="#c98bff" />
-        <stop offset="100%" stopColor="#5b1f8a" />
-      </radialGradient>
-    </defs>
-    <path d="M50 2 L92 22 L86 58 C82 82 66 96 50 100 C34 96 18 82 14 58 L8 22 Z" fill="url(#masterBody)" stroke="#240b3d" strokeWidth="1.6" filter="url(#bevel)" />
-    <path d="M9 23 L9 58" stroke="#ffffff" strokeWidth="1" opacity="0.4" strokeLinecap="round" />
-    <circle cx="50" cy="48" r="16" fill="url(#masterCore)" filter="url(#innerShadow)" />
-    <ellipse cx="45" cy="42" rx="6" ry="4" fill="#ffffff" opacity="0.55" />
-    <ellipse cx="38" cy="18" rx="13" ry="6" fill="#ffffff" opacity="0.45" />
-  </svg>
-);
-
-const GrandmasterIcon = () => (
-  <svg viewBox="0 0 100 100" width="100%" height="100%" style={badgeSvg} aria-hidden="true">
-    <defs>
-      <linearGradient id="gmBody" x1="0.15" y1="0" x2="0.85" y2="1">
-        <stop offset="0%" stopColor="#ffb0b8" />
-        <stop offset="30%" stopColor="#c22c3a" />
-        <stop offset="65%" stopColor="#7a1420" />
-        <stop offset="100%" stopColor="#3f0a10" />
-      </linearGradient>
-      <radialGradient id="gmCore" cx="50%" cy="45%" r="60%">
-        <stop offset="0%" stopColor="#ffffff" />
-        <stop offset="55%" stopColor="#ff5f6e" />
-        <stop offset="100%" stopColor="#7a1420" />
-      </radialGradient>
-    </defs>
-    <path d="M50 1 L94 22 L88 60 C83 85 65 98 50 101 C35 98 17 85 12 60 L6 22 Z" fill="url(#gmBody)" stroke="#2e0409" strokeWidth="1.6" filter="url(#bevel)" />
-    <path d="M7 23 L7 60" stroke="#ffffff" strokeWidth="1" opacity="0.4" strokeLinecap="round" />
-    <polygon points="50,28 62,42 62,58 50,72 38,58 38,42" fill="url(#gmCore)" filter="url(#innerShadow)" />
-    <polygon points="50,28 62,42 50,50 38,42" fill="#ffffff" opacity="0.5" />
-    <ellipse cx="38" cy="18" rx="13" ry="6" fill="#ffffff" opacity="0.4" />
-  </svg>
-);
-
-const ChallengerIcon = () => (
-  <svg viewBox="0 0 100 100" width="100%" height="100%" style={badgeSvg} aria-hidden="true">
-    <defs>
-      <linearGradient id="chalBody" x1="0.15" y1="0" x2="0.85" y2="1">
-        <stop offset="0%" stopColor="#fffbe6" />
-        <stop offset="28%" stopColor="#ffd76a" />
-        <stop offset="62%" stopColor="#c9891b" />
-        <stop offset="100%" stopColor="#7a5410" />
-      </linearGradient>
-      <radialGradient id="chalCore" cx="50%" cy="42%" r="65%">
-        <stop offset="0%" stopColor="#ffffff" />
-        <stop offset="50%" stopColor="#fff2c2" />
-        <stop offset="100%" stopColor="#c9891b" />
-      </radialGradient>
-    </defs>
-    <path d="M50 0 L96 22 L90 62 C85 88 65 99 50 102 C35 99 15 88 10 62 L4 22 Z" fill="url(#chalBody)" stroke="#5c3d0a" strokeWidth="1.6" filter="url(#bevel)" />
-    <path d="M5 23 L5 62" stroke="#ffffff" strokeWidth="1" opacity="0.45" strokeLinecap="round" />
-    <circle cx="50" cy="46" r="21" fill="url(#chalCore)" filter="url(#innerShadow)" />
-    <path d="M50 26 L50 66 M30 46 L70 46 M36 32 L64 60 M64 32 L36 60" stroke="#5c3d0a" strokeWidth="0.9" opacity="0.3" />
-    <ellipse cx="42" cy="34" rx="8" ry="5" fill="#ffffff" opacity="0.6" />
-    <ellipse cx="38" cy="17" rx="13" ry="6" fill="#ffffff" opacity="0.5" />
-  </svg>
-);
-
 type Tier = {
   key: string;
+  /** Plain, non-gaming label: "Level N Name" — shown next to the chip
+      everywhere a tier is identified, so colour is never the only signal. */
   label: string;
-  slogan: string;
   min: number;
   span: number;
-  Icon: () => React.ReactElement;
   text: string;
   badge: string;
 };
 
-/* Nine tiers: brushed metal (Iron→Gold) into cut crystal (Platinum→Challenger).
-   Thresholds mirrored EXACTLY in leaderboard_tier_counts() (migration 0041) —
-   keep the two in sync if either changes. */
+/* Nine tiers, flattened: a single Shield line icon for every level (no
+   bevelled/gem SVGs — DESIGN_STYLE.md's "one consistent line-icon set" rule),
+   coloured by TierChip below. Names are plain English a Beginner understands
+   (never implying level 1 is "the bottom"); keys are unchanged and mirrored
+   EXACTLY in leaderboard_tier_counts() (migration 0041) — keep the two in
+   sync if thresholds ever change. */
 const TIERS: Tier[] = [
-  { key: "iron", label: "Iron", slogan: "Every climb starts here.", min: 0, span: 200, Icon: IronIcon, text: "text-slate-500", badge: "bg-slate-100 text-slate-600" },
-  { key: "bronze", label: "Bronze", slogan: "Finding your footing.", min: 200, span: 300, Icon: BronzeIcon, text: "text-orange-800", badge: "bg-orange-100 text-orange-800" },
-  { key: "silver", label: "Silver", slogan: "Picking up speed.", min: 500, span: 400, Icon: SilverIcon, text: "text-slate-600", badge: "bg-slate-100 text-slate-600" },
-  { key: "gold", label: "Gold", slogan: "Time to shine.", min: 900, span: 500, Icon: GoldIcon, text: "text-amber-700", badge: "bg-amber-100 text-amber-800" },
-  { key: "platinum", label: "Platinum", slogan: "Rare air now.", min: 1400, span: 600, Icon: PlatinumIcon, text: "text-teal-700", badge: "bg-teal-100 text-teal-700" },
-  { key: "diamond", label: "Diamond", slogan: "Cut from something harder.", min: 2000, span: 800, Icon: DiamondIcon, text: "text-blue-700", badge: "bg-blue-100 text-blue-700" },
-  { key: "master", label: "Master", slogan: "Among the elite.", min: 2800, span: 1000, Icon: MasterIcon, text: "text-violet-700", badge: "bg-violet-100 text-violet-700" },
-  { key: "grandmaster", label: "Grandmaster", slogan: "Few ever reach this.", min: 3800, span: 1200, Icon: GrandmasterIcon, text: "text-rose-700", badge: "bg-rose-100 text-rose-700" },
-  { key: "challenger", label: "Challenger", slogan: "The very top.", min: 5000, span: 1500, Icon: ChallengerIcon, text: "text-amber-600", badge: "bg-amber-100 text-amber-800" },
+  { key: "iron", label: "Level 1 Starter", min: 0, span: 200, text: "text-slate-600", badge: "bg-slate-100 text-slate-600" },
+  { key: "bronze", label: "Level 2 Explorer", min: 200, span: 300, text: "text-slate-600", badge: "bg-slate-100 text-slate-600" },
+  { key: "silver", label: "Level 3 Builder", min: 500, span: 400, text: "text-slate-700", badge: "bg-slate-100 text-slate-700" },
+  { key: "gold", label: "Level 4 Achiever", min: 900, span: 500, text: "text-brand-600", badge: "bg-brand-50 text-brand-700" },
+  { key: "platinum", label: "Level 5 Skilled", min: 1400, span: 600, text: "text-brand-600", badge: "bg-brand-50 text-brand-700" },
+  { key: "diamond", label: "Level 6 Advanced", min: 2000, span: 800, text: "text-brand-700", badge: "bg-brand-100 text-brand-700" },
+  { key: "master", label: "Level 7 Expert", min: 2800, span: 1000, text: "text-brand-700", badge: "bg-brand-100 text-brand-800" },
+  { key: "grandmaster", label: "Level 8 Master", min: 3800, span: 1200, text: "text-amber-700", badge: "bg-amber-100 text-amber-800" },
+  { key: "challenger", label: "Level 9 Top", min: 5000, span: 1500, text: "text-amber-700", badge: "bg-amber-100 text-amber-800" },
 ];
+// Gold is reserved for these top two levels only; every other tier reads as
+// navy/slate (DESIGN_STYLE.md: accent colour "used deliberately, not
+// everywhere"). Colour never carries the signal alone — the level number and
+// name are always printed alongside it.
+const GOLD_TIER_KEYS = new Set(["grandmaster", "challenger"]);
 const DIVISIONS = ["III", "II", "I"];
 
 function tierFor(xp: number): Tier {
@@ -415,6 +183,14 @@ function tierFor(xp: number): Tier {
 }
 function tierIndex(tier: Tier): number {
   return TIERS.findIndex((t) => t.key === tier.key);
+}
+// What to do next, in plain language: name the next level by its real name
+// rather than a slogan that risks reading as "every climb starts here" (i.e.
+// reminding level-1 students they're at the bottom). The top level gets a
+// factual close-out line instead of a next step that doesn't exist.
+function tierNextStep(tier: Tier): string {
+  const next = TIERS[tierIndex(tier) + 1];
+  return next ? `Earn more XP to reach ${next.label}.` : "You have reached the highest level.";
 }
 function divisionInfo(xp: number, tier: Tier) {
   const third = tier.span / 3;
@@ -440,17 +216,20 @@ function divisionInfo(xp: number, tier: Tier) {
   };
 }
 
-/* Renders a tier's shield badge at a given pixel size. */
-function Medallion({ tier, size = 52 }: { tier: Tier; size?: number }) {
-  const Icon = tier.Icon;
+/* Flat tier chip: one Shield icon (currentColor, 1.75 stroke) in a rounded
+   square, coloured by tier. Replaces the bevelled/specular SVG medallions —
+   DESIGN_STYLE.md calls for "a single, consistent line-icon set", not
+   filigreed gems. */
+function TierChip({ tier, size = 52 }: { tier: Tier; size?: number }) {
+  const gold = GOLD_TIER_KEYS.has(tier.key);
   return (
     <div
       role="img"
       aria-label={`${tier.label} rank badge`}
-      className="shrink-0"
-      style={{ width: size, height: size, filter: "drop-shadow(0 4px 6px rgba(0,0,0,0.28))" }}
+      className={`flex shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ${gold ? "bg-amber-50 ring-amber-200" : "bg-slate-50 ring-slate-200"}`}
+      style={{ width: size, height: size }}
     >
-      <Icon />
+      <Shield className={tier.text} style={{ width: size * 0.52, height: size * 0.52 }} strokeWidth={1.75} aria-hidden="true" />
     </div>
   );
 }
@@ -477,7 +256,7 @@ type Badge = { Icon: LucideIcon; label: string };
 function getBadges(row: BoardRow, category: Category): Badge[] {
   const badges: Badge[] = [];
   if (category === "streak" && row.metric >= 7) badges.push({ Icon: Flame, label: "7-day streak" });
-  if (category === "xp" && (row.xpTotal ?? 0) >= 3000) badges.push({ Icon: Gem, label: "Gem tier" });
+  if (category === "xp" && (row.xpTotal ?? 0) >= 3000) badges.push({ Icon: Gem, label: "3,000+ XP" });
   return badges;
 }
 
@@ -534,7 +313,7 @@ function PodiumCard({
     <div className={`${s.order} min-w-[104px] sm:min-w-0 sm:flex-1 flex flex-col items-center bg-white rounded-2xl ${s.ring} ${s.h} px-3 relative shrink-0 transition-transform hover:-translate-y-1`}>
       {rank === 1 && <Trophy className="w-5 h-5 text-amber-400 absolute -top-3" strokeWidth={2} aria-hidden="true" />}
       <div className="relative mt-2">
-        {tier ? <Medallion tier={tier} size={52} /> : <RankDisc rank={rank} size={52} />}
+        {tier ? <TierChip tier={tier} size={52} /> : <RankDisc rank={rank} size={52} />}
         <span className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center ${s.medal}`}>{rank}</span>
       </div>
       <p className={`mt-2.5 font-semibold text-sm truncate max-w-[90px] ${row.isMe ? "text-slate-900" : "text-slate-800"}`}>
@@ -562,7 +341,7 @@ function RankRow({
   return (
     <div className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors ${row.isMe ? "bg-brand-50" : "hover:bg-slate-50"}`}>
       <span className={`text-sm font-bold w-7 text-center shrink-0 tabular-nums ${row.rank <= 3 ? "text-slate-700" : "text-slate-500"}`}>#{row.rank}</span>
-      {tier ? <Medallion tier={tier} size={32} /> : <RankDisc rank={row.rank} size={32} />}
+      {tier ? <TierChip tier={tier} size={32} /> : <RankDisc rank={row.rank} size={32} />}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 flex-wrap">
           <p className={`text-sm truncate ${row.isMe ? "font-semibold text-brand-700" : "font-medium text-slate-700"}`}>{row.name}</p>
@@ -588,7 +367,7 @@ function RankRow({
 function TierListItem({ tier, count, isCurrent, stepsDone }: { tier: Tier; count: number | null; isCurrent: boolean; stepsDone: number }) {
   return (
     <div className={`flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors ${isCurrent ? "bg-brand-50 ring-1 ring-brand-200" : "hover:bg-slate-50"}`}>
-      <Medallion tier={tier} size={30} />
+      <TierChip tier={tier} size={30} />
       <div className="min-w-0 flex-1">
         <p className={`text-xs font-bold leading-tight ${tier.text}`}>
           {tier.label}
@@ -642,6 +421,8 @@ function onTabsKeyDown<T extends string>(e: React.KeyboardEvent<HTMLButtonElemen
 export default function LeaderboardPage() {
   const [category, setCategory] = useState<Category>("xp");
   const [period, setPeriod] = useState<Period>("all");
+  // "More rankings" disclosure — false shows only the 3 primary category tabs.
+  const [showMoreCategories, setShowMoreCategories] = useState(false);
   const [rows, setRows] = useState<BoardRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [tierCounts, setTierCounts] = useState<Record<string, number>>({});
@@ -806,50 +587,58 @@ export default function LeaderboardPage() {
     (tierCounts[TIERS[idx].key] ?? 0) > 0 || (myTierIdx >= 0 && Math.abs(idx - myTierIdx) <= 1);
   const hiddenTierCount = myTier ? TIERS.filter((_, i) => !tierShownCollapsed(i)).length : 0;
 
+  // Fewer tabs visible at once: the three categories a student checks most
+  // (their overall standing, their best result, whether they're trending up)
+  // show as tabs by default; the rest sit behind "More rankings" — still part
+  // of the same tablist once revealed, so onTabsKeyDown's arrow/Home/End
+  // navigation keeps working over whatever is currently visible.
+  const primaryCategories = CATEGORIES.slice(0, PRIMARY_CATEGORY_COUNT);
+  const visibleCategories = showMoreCategories ? CATEGORIES : primaryCategories;
+
+  function toggleMoreCategories() {
+    setShowMoreCategories((shown) => {
+      const next = !shown;
+      // Collapsing while a hidden category is selected would leave a
+      // tab selected that no longer renders — fall back to XP.
+      if (!next && !primaryCategories.some((c) => c.key === category)) setCategory("xp");
+      return next;
+    });
+  }
+
   return (
     <div className="max-w-5xl mx-auto">
-      <BadgeDefs />
+      <PageHero icon={Trophy} title="Leaderboard" description="See how you compare in your own group. Only the top 5 are shown publicly in each category, and you always know your own rank." />
 
-      {/* Premium gradient hero — matches Tests + Dashboard */}
-      <header className="relative overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-br from-slate-900 via-brand-900 to-brand-800 p-6 text-white shadow-card-hover sm:p-8 mb-6">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-brand-500/30 blur-3xl motion-reduce:hidden" />
-        <div className="pointer-events-none absolute -bottom-28 left-16 h-64 w-64 rounded-full bg-amber-400/10 blur-3xl motion-reduce:hidden" />
-        <div className="relative">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-brand-100 ring-1 ring-inset ring-white/20">
-            <Trophy className="h-3.5 w-3.5" />
-            Leaderboard
-          </span>
-          <h1 className="mt-4 text-2xl font-extrabold tracking-tight sm:text-3xl">Your group standings</h1>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-brand-100/90">
-            Six ways to show up: XP, top score, most improved, most active, longest streak, and vocabulary. Only the
-            top {PUBLIC_TOP_N} are ever shown publicly — you always know exactly where you stand.
-          </p>
+      {/* Category tabs — primary 3, "More rankings" reveals the rest */}
+      <div className="mb-4 mt-6 flex flex-wrap items-center gap-1.5 rounded-xl bg-slate-100 p-1.5">
+        <div role="tablist" aria-label="Leaderboard category" className="flex flex-wrap gap-1.5">
+          {visibleCategories.map((c) => (
+            <button
+              key={c.key}
+              role="tab"
+              id={`cat-tab-${c.key}`}
+              aria-selected={category === c.key}
+              aria-controls="leaderboard-panel"
+              tabIndex={category === c.key ? 0 : -1}
+              onClick={() => setCategory(c.key)}
+              onKeyDown={(e) => onTabsKeyDown(e, visibleCategories.map((x) => x.key), setCategory)}
+              className={`min-h-11 rounded-lg px-3 text-xs font-semibold transition-colors sm:text-sm ${
+                category === c.key ? "bg-white text-brand-600 shadow-sm" : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
         </div>
-      </header>
-
-      {/* Category tabs */}
-      <div
-        role="tablist"
-        aria-label="Leaderboard category"
-        className="mb-4 flex flex-wrap gap-1.5 rounded-xl bg-slate-100 p-1.5"
-      >
-        {CATEGORIES.map((c) => (
-          <button
-            key={c.key}
-            role="tab"
-            id={`cat-tab-${c.key}`}
-            aria-selected={category === c.key}
-            aria-controls="leaderboard-panel"
-            tabIndex={category === c.key ? 0 : -1}
-            onClick={() => setCategory(c.key)}
-            onKeyDown={(e) => onTabsKeyDown(e, CATEGORIES.map((x) => x.key), setCategory)}
-            className={`min-h-11 rounded-lg px-3 text-xs sm:text-sm font-semibold transition-colors ${
-              category === c.key ? "bg-white text-brand-600 shadow-sm" : "text-slate-500 hover:text-slate-700"
-            }`}
-          >
-            {c.label}
-          </button>
-        ))}
+        <button
+          type="button"
+          onClick={toggleMoreCategories}
+          aria-expanded={showMoreCategories}
+          className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-xs font-semibold text-slate-500 transition-colors hover:text-slate-700 sm:text-sm"
+        >
+          {showMoreCategories ? "Fewer rankings" : "More rankings"}
+          {showMoreCategories ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
+        </button>
       </div>
 
       <div id="leaderboard-panel" role="tabpanel" aria-labelledby={`cat-tab-${category}`}>
@@ -858,15 +647,16 @@ export default function LeaderboardPage() {
           Loading standings…
         </div>
       ) : failed ? (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-10 text-center">
-          <p className="text-lg font-bold text-slate-900">Couldn&apos;t load standings</p>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-slate-600">The leaderboard is temporarily unavailable. Check your connection and try again.</p>
-          <div className="mt-4 flex justify-center">
+        <ErrorState
+          icon={AlertTriangle}
+          title="Couldn't load standings"
+          body="The leaderboard is temporarily unavailable. Check your connection and try again."
+          action={
             <Button variant="secondary" onClick={loadBoard}>
               Try again
             </Button>
-          </div>
-        </div>
+          }
+        />
       ) : (
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-6 lg:items-start">
       {/* MAIN COLUMN — the students' current standings are the focus */}
@@ -879,7 +669,7 @@ export default function LeaderboardPage() {
         <div className="flex items-center gap-4 mb-2">
           {myTier ? (
             <div className="bg-white/15 rounded-2xl p-1.5 shrink-0">
-              <Medallion tier={myTier} size={48} />
+              <TierChip tier={myTier} size={48} />
             </div>
           ) : (
             <div className="bg-white/15 rounded-2xl p-1.5 shrink-0">
@@ -887,7 +677,7 @@ export default function LeaderboardPage() {
             </div>
           )}
           <div className="flex-1 min-w-0">
-            <p className="text-sm text-brand-100">
+            <p className="text-sm text-white/75">
               You&apos;re <span className="font-bold text-white">#{me.rank}</span> of {me.groupSize} {rankScope} in{" "}
               {activeCategory.label}
             </p>
@@ -899,7 +689,7 @@ export default function LeaderboardPage() {
               ) : null}
               {formatMetric(category, me.metric)}
             </p>
-            {myTier && <p className="text-xs text-brand-200 italic mt-0.5">&quot;{myTier.slogan}&quot;</p>}
+            {myTier && <p className="mt-0.5 text-xs text-white/75">{tierNextStep(myTier)}</p>}
           </div>
           {showMovement && <Movement dir={me.movementDir} n={me.movementN} />}
         </div>
@@ -918,11 +708,11 @@ export default function LeaderboardPage() {
         )}
 
         {myDiv?.nextLabel && (
-          <p className="text-xs text-brand-100 mt-2">You are on your way to {myDiv.nextLabel}.</p>
+          <p className="text-xs text-white/75 mt-2">You are on your way to {myDiv.nextLabel}.</p>
         )}
 
         {gapToTop5 !== null && gapToTop5 > 0 && (
-          <p className="text-xs text-brand-100 mt-1">
+          <p className="text-xs text-white/75 mt-1">
             <span className="font-semibold text-white">{formatMetric(category, gapToTop5)}</span> behind the public top {PUBLIC_TOP_N}
           </p>
         )}
@@ -1000,7 +790,7 @@ export default function LeaderboardPage() {
           </div>
         )}
         <p className="text-[11px] text-slate-500 px-1">
-          Only the top {PUBLIC_TOP_N} are shown publicly{me ? ` — you're #${me.rank} of ${me.groupSize}` : ""}.
+          Only the top {PUBLIC_TOP_N} are shown publicly{me ? `. You're #${me.rank} of ${me.groupSize}` : ""}.
         </p>
       </div>
       </>

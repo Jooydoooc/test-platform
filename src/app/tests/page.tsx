@@ -15,6 +15,7 @@ import {
   Type,
 } from "lucide-react";
 import { Card } from "@/components/ui";
+import { HeroStat, HeroStats, PageHero } from "@/components/ui/page-hero";
 import { useSession } from "@/lib/auth";
 import { useMyAttempts } from "@/lib/data/my-attempts";
 import { SUPABASE_ENABLED } from "@/lib/supabase/env";
@@ -181,25 +182,18 @@ export default function TestCenterPage() {
 
   return (
     <div className="space-y-6">
-      <header className="overflow-hidden rounded-2xl border border-slate-200 bg-brand-600 text-white shadow-card">
-        <div className="grid gap-6 p-6 sm:p-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-end">
-          <div>
-            <div className="flex size-10 items-center justify-center rounded-xl bg-white/10 ring-1 ring-inset ring-white/15">
-              <ShieldCheck className="size-5 text-accent-300" />
-            </div>
-            <h1 className="mt-4 text-3xl font-bold tracking-tight">Test Center</h1>
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-200">
-              Graded, single-attempt tests from your teacher. Start only when
-              you are ready to stay on the test screen until submission.
-            </p>
-          </div>
-          <div className="grid grid-cols-3 gap-px overflow-hidden rounded-xl bg-white/15 ring-1 ring-inset ring-white/15">
-            <StatTile icon={Layers} label="Available" value={headerStats.total} />
-            <StatTile icon={CheckCircle2} label="Completed" value={headerStats.completed} />
-            <StatTile icon={TrendingUp} label="Average" value={`${headerStats.avg}%`} />
-          </div>
-        </div>
-      </header>
+      <PageHero
+        icon={ShieldCheck}
+        title="Test Center"
+        description="Graded, single-attempt tests from your teacher. Start only when you are ready to stay on the test screen until submission."
+        aside={
+          <HeroStats>
+            <HeroStat icon={Layers} label="Available" value={headerStats.total} />
+            <HeroStat icon={CheckCircle2} label="Completed" value={headerStats.completed} />
+            <HeroStat icon={TrendingUp} label="Average" value={`${headerStats.avg}%`} />
+          </HeroStats>
+        }
+      />
 
       <TestNav />
 
@@ -271,31 +265,3 @@ export default function TestCenterPage() {
   );
 }
 
-// Stacked icon-over-value-over-label, one column each, wrapped in a shared
-// grid gap (see call site) rather than divide-x borders. divide-x plus a
-// centered layout was the culprit at 360px: three equal columns left ~80px
-// of content width per tile, and "Completed"/"Available" would clip against
-// the border with no room to spare. Left-aligned content and a bg-white/[..]
-// tile (instead of a border) gives each label its own breathing room and
-// scales down cleanly with min-w-0 + break-words instead of truncating.
-function StatTile({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: IconType;
-  label: string;
-  value: string | number;
-}) {
-  return (
-    <div className="min-w-0 bg-brand-600 px-2.5 py-3.5 sm:px-4 sm:py-4">
-      <Icon className="size-4 text-accent-300" />
-      <div className="mt-1.5 text-lg font-bold leading-none tabular-nums sm:text-xl">
-        {value}
-      </div>
-      <div className="mt-1 break-words text-[10.5px] font-medium leading-tight text-slate-300 sm:text-[11px]">
-        {label}
-      </div>
-    </div>
-  );
-}

@@ -327,8 +327,8 @@ export function CategoryTests({ group }: { group: TestGroup }) {
           treatment as the test cards below it, just without the hover-lift
           (it isn't a link) — one card language for the whole page. */}
       <Card className="!rounded-2xl !p-3 sm:!p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-          <label className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/25 sm:basis-full sm:lg:basis-auto">
+        <div className="flex flex-col gap-3">
+          <label className="flex min-h-[44px] w-full items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/25">
             <span className="sr-only">Search tests</span>
             <Search className="h-4 w-4 shrink-0 text-slate-400" />
             <input
@@ -339,39 +339,44 @@ export function CategoryTests({ group }: { group: TestGroup }) {
               className="w-full bg-transparent text-base text-slate-900 outline-none placeholder:text-slate-400 sm:text-sm"
             />
           </label>
-          {skillOptions.length > 2 && (
-            <div className="sm:w-40">
-              <FilterSelect label="Skill" value={skill} onChange={setSkill} options={skillOptions} />
-            </div>
-          )}
-          <div className="sm:w-44">
-            <FilterSelect
-              label="Status"
-              value={status}
-              onChange={(v) => setStatus(v as StatusOpt)}
-              options={STATUS_OPTS}
-            />
-          </div>
-          {levelOptions.length > 2 && (
+          {/* Filters stay in a 2-col grid on mobile instead of stacking one
+              per row — five controls at once used to mean five full-width
+              rows. From sm up they flow in a single wrapping row instead. */}
+          <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-end">
+            {skillOptions.length > 2 && (
+              <div className="sm:w-40">
+                <FilterSelect label="Skill" value={skill} onChange={setSkill} options={skillOptions} />
+              </div>
+            )}
             <div className="sm:w-44">
-              <FilterSelect label="Level" value={level} onChange={setLevel} options={levelOptions} />
+              <FilterSelect
+                label="Status"
+                value={status}
+                onChange={(v) => setStatus(v as StatusOpt)}
+                options={STATUS_OPTS}
+              />
             </div>
-          )}
-          {anyDueDates && (
-            <div className="sm:w-40">
-              <FilterSelect label="Due" value={due} onChange={setDue} options={DUE_OPTS} />
-            </div>
-          )}
-          {filtersActive && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-600 transition-colors hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900 sm:min-h-0 sm:py-2"
-            >
-              <X className="h-3.5 w-3.5" />
-              Clear filters
-            </button>
-          )}
+            {levelOptions.length > 2 && (
+              <div className="sm:w-44">
+                <FilterSelect label="Level" value={level} onChange={setLevel} options={levelOptions} />
+              </div>
+            )}
+            {anyDueDates && (
+              <div className="sm:w-40">
+                <FilterSelect label="Due" value={due} onChange={setDue} options={DUE_OPTS} />
+              </div>
+            )}
+            {filtersActive && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-600 transition-colors hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900 sm:min-h-0 sm:py-2"
+              >
+                <X className="h-3.5 w-3.5" />
+                Clear filters
+              </button>
+            )}
+          </div>
         </div>
       </Card>
 
@@ -497,7 +502,7 @@ function HostedTestCard({ test }: { test: HostedTest }) {
       <CardBlurb>
         {completed
           ? "Completed. Your result is saved to your progress."
-          : "One attempt. Leaving the test twice submits it automatically."}
+          : "One attempt. Switch away from this tab twice and it submits automatically."}
       </CardBlurb>
       <CardMeta>
         <Meta icon={Lock} label="Single attempt" />
@@ -604,21 +609,22 @@ function FilterSelect({
   options: readonly string[];
 }) {
   return (
-    <label className="relative flex items-center">
-      <span className="sr-only">{label}</span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        aria-label={label}
-        className="min-h-[44px] w-full appearance-none rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-8 text-base font-medium text-slate-700 outline-none transition-colors hover:border-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/25 sm:min-h-0 sm:text-sm"
-      >
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {o === ALL ? `${label}: All` : o}
-          </option>
-        ))}
-      </select>
-      <ChevronDown className="pointer-events-none absolute right-2.5 h-4 w-4 text-slate-400" />
+    <label className="block">
+      <span className="mb-1 block text-xs font-medium text-slate-600">{label}</span>
+      <span className="relative flex items-center">
+        <select
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="min-h-[44px] w-full appearance-none rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-8 text-base font-medium text-slate-700 outline-none transition-colors hover:border-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/25 sm:min-h-0 sm:text-sm"
+        >
+          {options.map((o) => (
+            <option key={o} value={o}>
+              {o === ALL ? `${label}: All` : o}
+            </option>
+          ))}
+        </select>
+        <ChevronDown className="pointer-events-none absolute right-2.5 h-4 w-4 text-slate-400" />
+      </span>
     </label>
   );
 }
@@ -676,7 +682,7 @@ function EmptyState({
       <p className="mt-1.5 max-w-sm text-sm text-slate-600">
         {filtersActive
           ? "Try a different search term or clear your filters to see everything available."
-          : "Your teacher sends tests as a private link. Open the link they give you and the test appears here — nothing to browse until then."}
+          : "Your teacher sends tests as a private link. Open the link they give you and the test appears here. There is nothing to browse until then."}
       </p>
       {filtersActive && (
         <button
