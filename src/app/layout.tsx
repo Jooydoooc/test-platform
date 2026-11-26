@@ -44,14 +44,35 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+// Sets the `dark` class on <html> before first paint, so there's no flash of
+// the wrong theme. Reads `lexora.theme` ("light" | "dark" | "system", default
+// "system") from localStorage; ThemeToggle writes that same key and keeps the
+// class in sync afterwards. Must stay a plain inline script (no module, no
+// external file) to run synchronously ahead of CSS/hydration; wrapped in
+// try/catch since localStorage can throw (private mode, disabled storage).
+const THEME_INIT_SCRIPT = `(function () {
+  try {
+    var v = localStorage.getItem("lexora.theme");
+    var dark =
+      v === "dark" ||
+      (v !== "light" &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (dark) document.documentElement.classList.add("dark");
+  } catch (e) {}
+})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${inter.variable} ${sora.variable} ${plexMono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-screen antialiased">
         <SiteHeader />
         <main className="mx-auto max-w-5xl px-4 py-8 sm:py-10">

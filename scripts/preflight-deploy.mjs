@@ -161,6 +161,44 @@ const REQUIRED_RPCS = [
       p_reason: null,
     },
   },
+  // 0039 due dates. The two readers are display-only (a failure just hides the
+  // badge), but the deployed admin UI calls the two setters, so all four are
+  // required. The setters mutate; probing is safe for the same reason as the
+  // 0031 entries — 0039 revokes them from public/anon, so the grant refuses
+  // the call before the body runs, and the all-zeros id matches no test.
+  { fn: "share_test_due_at", migration: "0039", args: TOKEN_ARG, why: "due-date badge on /t/<token>" },
+  { fn: "share_html_test_due_at", migration: "0039", args: TOKEN_ARG, why: "due-date badge on hosted tests" },
+  {
+    fn: "set_test_due_at",
+    migration: "0039",
+    why: "admin sets a DB test's due date",
+    args: { p_test_id: "00000000-0000-0000-0000-000000000000", p_due_at: null },
+  },
+  {
+    fn: "set_html_test_due_at",
+    migration: "0039",
+    why: "admin sets a hosted test's due date",
+    args: { p_test_id: "00000000-0000-0000-0000-000000000000", p_due_at: null },
+  },
+  // 0040. Read-only, authenticated-only; the review page and the dashboard's
+  // "Review N mistakes" button call it.
+  {
+    fn: "attempt_review",
+    migration: "0040",
+    why: "per-attempt review: a student's own graded answers, never answer_key",
+    args: { p_attempt_id: "00000000-0000-0000-0000-000000000000" },
+  },
+  // 0041. The leaderboard page now calls only these two; 0041 also revokes
+  // `authenticated` from group_xp_leaderboard/group_leaderboard, so a deploy
+  // without 0041 would leave students with no working leaderboard at all.
+  // Both are read-only and granted to authenticated only.
+  {
+    fn: "leaderboard_board",
+    migration: "0041",
+    why: "top-5-plus-own-row leaderboard, all categories",
+    args: { p_category: "xp", p_period: "all" },
+  },
+  { fn: "leaderboard_tier_counts", migration: "0041", args: {}, why: "aggregate XP-tier counts for the rank ladder" },
 ];
 
 async function probe(fn, args) {

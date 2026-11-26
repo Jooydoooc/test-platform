@@ -20,6 +20,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/components/ui/menu";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { logout, useSession } from "@/lib/auth";
 import { useStudentXp } from "@/lib/xp";
 import { useLiveTest } from "@/lib/live-test";
@@ -106,6 +107,8 @@ export function SiteHeader() {
 
           {isStudent && <XpPill xp={xp} levelName={level.name} progress={level.progress} />}
 
+          <ThemeToggle />
+
           {user ? (
             <Menu>
               <MenuTrigger
@@ -176,11 +179,12 @@ export function SiteHeader() {
           )}
         </div>
 
-        {/* Mobile / tablet: XP pill + hamburger (or inline Sign in when logged out) */}
+        {/* Mobile / tablet: XP pill + theme toggle + hamburger (or inline Sign in when logged out) */}
         <div className="flex items-center gap-2 lg:hidden">
           {user && isStudent && (
             <XpPill xp={xp} levelName={level.name} progress={level.progress} compact />
           )}
+          <ThemeToggle />
           {user ? (
             <button
               type="button"

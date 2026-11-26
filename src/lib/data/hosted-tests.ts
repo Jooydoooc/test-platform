@@ -40,6 +40,13 @@ export interface HostedTest {
    * them; the Test Center needs this to show completion state.
    */
   completedAt: number | null;
+  /**
+   * html_tests.due_at (migration 0039) as an ISO timestamp string, or null
+   * when no due date is set. DISPLAY ONLY — a later pass can feed this
+   * straight into <DueBadge dueAt={...} submittedAt={...} />; nothing here
+   * blocks access on it.
+   */
+  dueAt: string | null;
 }
 
 // html_tests isn't in the hand-authored database.types subset, so type the
@@ -51,6 +58,7 @@ type HtmlTestRow = {
   level: Level | null;
   share_token: string;
   created_at: string;
+  due_at: string | null;
 };
 
 /**
@@ -86,7 +94,7 @@ export function useHostedTests(): { hosted: HostedTest[]; loading: boolean } {
 
       const { data, error } = await supabase
         .from("html_tests")
-        .select("id, title, skill_scope, level, share_token, created_at")
+        .select("id, title, skill_scope, level, share_token, created_at, due_at")
         .order("created_at", { ascending: false });
 
       if (!active) return;
@@ -141,6 +149,7 @@ export function useHostedTests(): { hosted: HostedTest[]; loading: boolean } {
           shareToken: r.share_token,
           createdAt: Date.parse(r.created_at),
           completedAt: submittedAtByTest.get(r.id) ?? null,
+          dueAt: r.due_at,
         })),
       );
       setLoading(false);

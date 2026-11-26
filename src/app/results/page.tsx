@@ -17,6 +17,10 @@ interface ResultRow {
   score: number;
   maxScore: number;
   submittedAt: number;
+  /** True when this attempt was superseded by a reopen (migration 0037) —
+   *  it has no per-question review data, so the Review link is hidden for
+   *  it. Always false for local/offline attempts (no reopen feature there). */
+  reviewable: boolean;
 }
 
 export default function ResultsPage() {
@@ -44,6 +48,7 @@ export default function ResultsPage() {
         score: a.score,
         maxScore: a.maxScore,
         submittedAt: a.submittedAt,
+        reviewable: !a.superseded,
       }));
     }
     if (!user) return [];
@@ -58,6 +63,7 @@ export default function ResultsPage() {
         score: a.score,
         maxScore: a.maxScore,
         submittedAt: a.submittedAt,
+        reviewable: true,
       }));
   }, [supaAttempts, localAttempts, user]);
 
@@ -98,6 +104,9 @@ export default function ResultsPage() {
                 <th className="px-4 py-3 font-medium">Score</th>
                 <th className="px-4 py-3 font-medium">%</th>
                 <th className="px-4 py-3 font-medium">When</th>
+                <th className="px-4 py-3 font-medium">
+                  <span className="sr-only">Review</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -135,6 +144,17 @@ export default function ResultsPage() {
                     </td>
                     <td className="px-4 py-3 text-slate-500">
                       {new Date(a.submittedAt).toLocaleString()}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      {a.reviewable && (
+                        <LinkButton
+                          href={`/results/${a.id}`}
+                          variant="ghost"
+                          className="min-h-0 px-2 py-1 text-xs"
+                        >
+                          Review
+                        </LinkButton>
+                      )}
                     </td>
                   </tr>
                 );

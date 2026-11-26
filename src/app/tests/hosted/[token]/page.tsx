@@ -15,6 +15,8 @@ import { BriefingRule } from "@/components/exam/SecureBriefing";
 import { getServerUser } from "@/lib/auth-server";
 import { createClient } from "@/lib/supabase/server";
 import { HOSTED_LEVEL_LABEL } from "@/lib/data/hosted-tests";
+import { getShareHtmlTestDueAt } from "@/lib/data/tests";
+import { DueBadge } from "@/components/tests/DueBadge";
 import type { TestSkillScope } from "@/lib/database.types";
 
 // Mirrors scopeLabel()'s output in CategoryTests.tsx (not exported there, so
@@ -96,6 +98,14 @@ export default async function HostedTestDetailPage({
     .maybeSingle();
 
   const metaSafe = metaError ? null : meta;
+
+  // Due date is display-only (migration 0039): resolved by token, same as
+  // `test` above, so it's readable before the student has an attempt (the
+  // attempt-gated 0025 RLS would otherwise hide html_tests.due_at entirely).
+  // getShareHtmlTestDueAt already degrades to null on ANY failure (RPC
+  // error, no row) — it must never affect whether this page offers
+  // Begin/Resume.
+  const dueAt = await getShareHtmlTestDueAt(token);
 
   const isStudent = user.role === "STUDENT";
 
@@ -179,6 +189,11 @@ export default async function HostedTestDetailPage({
           <h1 className="mt-4 font-display text-2xl font-bold tracking-tight">
             {test.title}
           </h1>
+          {dueAt && !completed && (
+            <div className="mt-2">
+              <DueBadge dueAt={dueAt} />
+            </div>
+          )}
         </div>
 
         <div className="space-y-5 p-7">
@@ -253,12 +268,17 @@ export default async function HostedTestDetailPage({
                 <CheckCircle2 className="h-4 w-4" />
                 Completed
               </p>
-              <p className="mt-1 text-sm text-slate-600">
-                Submitted on{" "}
-                <span className="font-mono tabular-nums">
-                  {new Date(attemptRow!.submitted_at as string).toLocaleDateString()}
+              <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+                <span>
+                  Submitted on{" "}
+                  <span className="font-mono tabular-nums">
+                    {new Date(attemptRow!.submitted_at as string).toLocaleDateString()}
+                  </span>
+                  . This was a single-attempt test — there is no way back in.
                 </span>
-                . This was a single-attempt test — there is no way back in.
+                {dueAt && (
+                  <DueBadge dueAt={dueAt} submittedAt={attemptRow!.submitted_at} />
+                )}
               </p>
               <Link
                 href="/results"

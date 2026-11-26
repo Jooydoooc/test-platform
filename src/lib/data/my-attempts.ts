@@ -36,6 +36,15 @@ export interface MyAttempt {
   excludedFromProgress: boolean;
   /** attempts.submitted_at as epoch ms */
   submittedAt: number;
+  /**
+   * True when attempts.superseded_at is set (migration 0037: an admin
+   * reopened this test for the student, and a fresh attempt replaced this
+   * one). A superseded attempt stays in history (see the comment below) but
+   * has no per-question review data of its own to show — attempt_review
+   * (0040) fails closed on it the same way it does on an in-progress
+   * attempt, so callers should not link to its review page.
+   */
+  superseded: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -46,6 +55,7 @@ type AttemptResultRow = {
   id: string;
   test_id: string;
   submitted_at: string;
+  superseded_at: string | null;
   results: {
     id: string;
     status: ResultStatus;
@@ -144,7 +154,7 @@ export function useMyAttempts(): UseMyAttemptsResult {
       const { data: attemptRows, error: attErr } = await supabase
         .from("attempts")
         .select(
-          "id, test_id, submitted_at, results!inner(id, status, excluded_from_progress)",
+          "id, test_id, submitted_at, superseded_at, results!inner(id, status, excluded_from_progress)",
         )
         .eq("student_id", studentId)
         .not("submitted_at", "is", null)
@@ -238,6 +248,7 @@ export function useMyAttempts(): UseMyAttemptsResult {
           status: row.results.status,
           excludedFromProgress: row.results.excluded_from_progress,
           submittedAt: Date.parse(row.submitted_at),
+          superseded: row.superseded_at !== null,
         };
       });
 

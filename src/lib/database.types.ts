@@ -93,6 +93,10 @@ export type TestRow = {
    *  even for a valid share link. `authenticated` has no direct UPDATE on this
    *  column, only the set_test_published RPC (admin-only). */
   published: boolean;
+  /** Migration 0039 — optional due date. DISPLAY ONLY: late submissions are
+   *  still accepted everywhere. `authenticated` has no direct UPDATE on this
+   *  column, only the set_test_due_at RPC (admin-only). */
+  due_at: string | null;
 } & Timestamps;
 
 export type TaskRow = {
@@ -145,6 +149,8 @@ export type HtmlTestRow = {
   updated_at: string;
   /** Migration 0031 — see TestRow.published; same gate for /ht/<token>. */
   published: boolean;
+  /** Migration 0039 — see TestRow.due_at; same display-only gate for hosted tests. */
+  due_at: string | null;
 };
 
 /**
@@ -352,6 +358,44 @@ export interface Database {
           is_me: boolean;
         }[];
       };
+      // 0040: the caller's own submitted, non-superseded DB-backed attempt.
+      // Never carries answer_key — right/wrong only.
+      attempt_review: {
+        Args: { p_attempt_id: string };
+        Returns: {
+          question_id: string;
+          order: number;
+          format: QuestionFormat;
+          prompt: string;
+          content: Json;
+          points: number;
+          response: Json;
+          is_correct: boolean | null;
+          awarded_points: number;
+          needs_teacher_check: boolean;
+        }[];
+      };
+      // 0041: top 5 + the caller's own row only, per category/period.
+      leaderboard_board: {
+        Args: { p_category: string; p_period?: string };
+        Returns: {
+          rank: number;
+          student_id: string;
+          display_name: string;
+          metric: number;
+          support_count: number;
+          is_me: boolean;
+          group_size: number;
+          xp_total: number | null;
+          movement_dir: "up" | "down" | "new" | null;
+          movement_n: number | null;
+        }[];
+      };
+      // 0041: aggregate per-tier counts for the rank ladder (no names).
+      leaderboard_tier_counts: {
+        Args: Record<string, never>;
+        Returns: { tier_key: string; cnt: number }[];
+      };
       /**
        * Atomically claim + persist a graded test attempt in one PG transaction.
        * Fixes High #6 (non-transactional finalize) and High #7 (points-weighted accuracy).
@@ -485,6 +529,37 @@ export interface Database {
       set_html_test_published: {
         Args: { p_test_id: string; p_published: boolean };
         Returns: boolean;
+      };
+      /**
+       * Due date only, token-gated (migration 0039). Lets a student who has
+       * not yet started the test read its due date on the /t/<token> and
+       * /tests/hosted/<token> start screens, where a direct table SELECT
+       * would be blocked by the attempt-based 0025 RLS. Same gating as
+       * resolve_share_test/resolve_share_html_test: auth required, token
+       * must match, published unless the caller is a teacher. Display only —
+       * never gates access.
+       */
+      share_test_due_at: {
+        Args: { p_token: string };
+        Returns: { due_at: string | null }[];
+      };
+      share_html_test_due_at: {
+        Args: { p_token: string };
+        Returns: { due_at: string | null }[];
+      };
+      /**
+       * Admin-only due-date set/clear (migration 0039). `authenticated` has
+       * no direct UPDATE on tests.due_at/html_tests.due_at — these RPCs are
+       * the only path, and they raise 42501 for non-admins. A null p_due_at
+       * clears the due date. Returns the new value on success.
+       */
+      set_test_due_at: {
+        Args: { p_test_id: string; p_due_at: string | null };
+        Returns: string | null;
+      };
+      set_html_test_due_at: {
+        Args: { p_test_id: string; p_due_at: string | null };
+        Returns: string | null;
       };
       /**
        * Admin-only "reopen a completed test" (migration 0037). Supersedes the

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { getTestByShareToken, getShareAttemptState } from "@/lib/data/attempts";
-import { getShareTestQuestions } from "@/lib/data/tests";
+import { getShareTestDueAt, getShareTestQuestions } from "@/lib/data/tests";
 import { TestTaker } from "./TestTaker";
 import { Card } from "@/components/ui";
+import { DueBadge } from "@/components/tests/DueBadge";
 
 // Shared-link entry point: /t/<share_token>. Server-resolves the token (login is
 // enforced by middleware), fetches questions WITHOUT answer keys, and hands off
@@ -77,21 +78,39 @@ export default async function SharedTestPage({
     );
   }
 
-  const questions = await getShareTestQuestions(token);
+  // Both reads happen only after every access check above has already
+  // passed (link resolves, session valid, not already completed) — nothing
+  // here changes the gating order, so the two independent fetches can run
+  // in parallel. Due date is display-only (migration 0039): a failure to
+  // load it must never block or alter access to the test, and
+  // getShareTestDueAt already returns null rather than throwing on any
+  // error, so Promise.all can't let a due-date hiccup take the questions
+  // fetch down with it.
+  const [questions, dueAt] = await Promise.all([
+    getShareTestQuestions(token),
+    getShareTestDueAt(token),
+  ]);
 
   return (
-    <TestTaker
-      testId={test.id}
-      token={token}
-      title={test.title}
-      description={test.description}
-      timeLimitSec={test.timeLimitSec}
-      questions={questions.map((q) => ({
-        id: q.id,
-        format: q.format,
-        prompt: q.prompt,
-        content: q.content,
-      }))}
-    />
+    <>
+      {dueAt && (
+        <div className="mx-auto mb-3 max-w-3xl">
+          <DueBadge dueAt={dueAt} />
+        </div>
+      )}
+      <TestTaker
+        testId={test.id}
+        token={token}
+        title={test.title}
+        description={test.description}
+        timeLimitSec={test.timeLimitSec}
+        questions={questions.map((q) => ({
+          id: q.id,
+          format: q.format,
+          prompt: q.prompt,
+          content: q.content,
+        }))}
+      />
+    </>
   );
 }

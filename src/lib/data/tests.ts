@@ -37,6 +37,8 @@ export interface TestShareLink {
   title: string;
   token: string;
   published: boolean;
+  /** Migration 0039 — optional, display-only due date (ISO timestamp) or null. */
+  dueAt: string | null;
 }
 
 export interface HostedTestShareLink {
@@ -46,6 +48,8 @@ export interface HostedTestShareLink {
   skillScope: TestSkillScope;
   level: Level | null;
   published: boolean;
+  /** Migration 0039 — optional, display-only due date (ISO timestamp) or null. */
+  dueAt: string | null;
 }
 
 // Teacher-facing: tests with their share tokens, for building /t/<token> links.
@@ -60,7 +64,7 @@ export async function listTestShareLinks(): Promise<TestShareLink[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("tests")
-    .select("id, title, share_token, published")
+    .select("id, title, share_token, published, due_at")
     .order("created_at", { ascending: false });
   if (error) throw error;
   return (data ?? []).map((t) => ({
@@ -68,6 +72,7 @@ export async function listTestShareLinks(): Promise<TestShareLink[]> {
     title: t.title,
     token: t.share_token,
     published: t.published,
+    dueAt: t.due_at,
   }));
 }
 
@@ -77,7 +82,7 @@ export async function listHostedTestShareLinks(): Promise<HostedTestShareLink[]>
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("html_tests")
-    .select("id, title, share_token, skill_scope, level, published")
+    .select("id, title, share_token, skill_scope, level, published, due_at")
     .order("created_at", { ascending: false });
   if (error) throw error;
   const rows = (data ?? []) as Array<{
@@ -87,6 +92,7 @@ export async function listHostedTestShareLinks(): Promise<HostedTestShareLink[]>
     skill_scope: TestSkillScope;
     level: Level | null;
     published: boolean;
+    due_at: string | null;
   }>;
   return rows.map((t) => ({
     id: t.id,
@@ -95,6 +101,7 @@ export async function listHostedTestShareLinks(): Promise<HostedTestShareLink[]>
     skillScope: t.skill_scope,
     level: t.level,
     published: t.published,
+    dueAt: t.due_at,
   }));
 }
 
@@ -144,6 +151,84 @@ export async function setHtmlTestPublished(
     return { ok: false, error: PUBLISH_FAILED };
   }
   return { ok: true, published: Boolean(data) };
+}
+
+// Admin-only due-date set/clear (migration 0039). Same shape and the same
+// SQLSTATE-mapping convention as setTestPublished/setHtmlTestPublished above
+// — `authenticated` has no direct UPDATE on due_at, only these RPCs, which
+// re-check ADMIN role server-side. Passing `dueAt: null` clears the due date.
+// This is DISPLAY ONLY: nothing reads this value to block a submission.
+export interface SetDueAtResult {
+  ok: boolean;
+  dueAt?: string | null;
+  error?: string;
+}
+
+const DUE_ADMIN_ONLY = "Only admins can set due dates.";
+const DUE_DATE_FAILED = "Could not update the due date.";
+
+export async function setTestDueAt(
+  testId: string,
+  dueAt: string | null,
+): Promise<SetDueAtResult> {
+  "use server";
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("set_test_due_at", {
+    p_test_id: testId,
+    p_due_at: dueAt,
+  });
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: DUE_ADMIN_ONLY };
+    return { ok: false, error: DUE_DATE_FAILED };
+  }
+  return { ok: true, dueAt: (data as string | null) ?? null };
+}
+
+export async function setHtmlTestDueAt(
+  testId: string,
+  dueAt: string | null,
+): Promise<SetDueAtResult> {
+  "use server";
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("set_html_test_due_at", {
+    p_test_id: testId,
+    p_due_at: dueAt,
+  });
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: DUE_ADMIN_ONLY };
+    return { ok: false, error: DUE_DATE_FAILED };
+  }
+  return { ok: true, dueAt: (data as string | null) ?? null };
+}
+
+// Student-facing: the due date only, resolved by share token (migration
+// 0039). A student who has not yet started the test can't read the `tests`
+// row directly (0025 RLS is attempt-gated), so the /t/<token> start screen
+// uses this narrow RPC instead of getTestByShareToken. Returns null on ANY
+// failure (bad token, unpublished, RPC error, no rows) — due-date display
+// must degrade silently and never block or alter access to the test itself.
+export async function getShareTestDueAt(token: string): Promise<string | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .rpc("share_test_due_at", { p_token: token })
+    .maybeSingle();
+  if (error || !data) return null;
+  return data.due_at ?? null;
+}
+
+// Hosted-HTML-test mirror of getShareTestDueAt above, same display-only
+// contract: resolved by share token (so it's readable before the student has
+// an attempt, unlike the attempt-gated 0025 RLS on html_tests.due_at
+// directly), and degrades to null on ANY failure (bad token, unpublished, RPC
+// error, no row) rather than throwing — a due-date badge must never be able
+// to block or alter access to the test itself.
+export async function getShareHtmlTestDueAt(token: string): Promise<string | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .rpc("share_html_test_due_at", { p_token: token })
+    .maybeSingle();
+  if (error || !data) return null;
+  return data.due_at ?? null;
 }
 
 export async function listTests(): Promise<TestSummary[]> {

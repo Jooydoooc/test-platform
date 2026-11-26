@@ -41,6 +41,10 @@ import { useMyAttempts, type MyAttempt } from "@/lib/data/my-attempts";
 import { useSkillMastery } from "@/lib/data/use-skill-mastery";
 import { useEarnedBadges } from "@/lib/data/use-earned-badges";
 import { useStreak } from "@/lib/data/use-streak";
+import { UpNextCard } from "@/components/dashboard/UpNextCard";
+import { WeeklyRecapCard } from "@/components/dashboard/WeeklyRecapCard";
+import { RankLineCard } from "@/components/dashboard/RankLineCard";
+import { ReviewMistakesLink } from "@/components/dashboard/ReviewMistakesLink";
 
 const DAY = 86_400_000;
 
@@ -469,6 +473,21 @@ export default function DashboardPage() {
       );
   }, [realAttempts, localMine, testById]);
 
+  // The single most recent result, for the Tier 1 "Latest result" card.
+  const latest = recent[0] ?? null;
+
+  // Weekly recap input: non-excluded attempts with just submittedAt +
+  // accuracy, the shape WeeklyRecapCard needs. Mirrors the same
+  // real-vs-local source split `momentum` above already uses.
+  const weeklyRecapAttempts = useMemo(() => {
+    if (SUPABASE_ENABLED) {
+      return realAttempts
+        .filter((a) => !a.excludedFromProgress)
+        .map((a) => ({ submittedAt: a.submittedAt, accuracy: a.accuracy }));
+    }
+    return localMine.map((a) => ({ submittedAt: a.submittedAt, accuracy: pct(a) }));
+  }, [realAttempts, localMine]);
+
   // ---------------------------------------------------------------------------
   // Badges — fed from skillProgress (always computed above) + streak.
   // ---------------------------------------------------------------------------
@@ -676,6 +695,114 @@ export default function DashboardPage() {
         </Card>
       ) : (
         <>
+          {/* ============ Tier 1 — front and center ============ */}
+          {/* Up next, latest result (+ review CTA), daily goal. Per
+              STUDENT_EXPERIENCE.md this is the only tier prominent on first
+              load; everything else is one scroll away, under "Progress" and
+              "Compare" below. */}
+          <div className="grid gap-6 lg:grid-cols-3">
+            <UpNextCard focus={focus} masteryError={masteryError} />
+
+            <Card className="!p-5">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                <Star className="h-4 w-4 text-brand-600" />
+                Latest result
+              </h2>
+              {attemptsUnavailable ? (
+                <p className="mt-3 text-sm text-slate-500">
+                  Unavailable right now.
+                </p>
+              ) : !latest ? (
+                <p className="mt-3 text-sm text-slate-500">
+                  No tests completed yet.
+                </p>
+              ) : (
+                <div className="mt-3">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                      <span className="text-sm font-extrabold leading-none tabular-nums">
+                        {Math.round(latest.accuracy * 100)}
+                      </span>
+                      <span className="text-[9px] font-semibold">%</span>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900">
+                        {latest.testTitle}
+                      </p>
+                      <p className="text-xs text-slate-500 tabular-nums">
+                        {latest.score}/{latest.maxScore} ·{" "}
+                        {timeAgo(latest.submittedAt)}
+                      </p>
+                    </div>
+                  </div>
+                  {/* Review CTA only for DB-backed attempts — see
+                      ReviewMistakesLink's own comment for why hosted-HTML
+                      attempts never reach this (they have no per-question
+                      data to review). `recent` is sourced from realAttempts
+                      (useMyAttempts), which is DB-backed only, so every item
+                      here already qualifies when Supabase is enabled. */}
+                  {SUPABASE_ENABLED && (
+                    <div className="mt-3">
+                      <ReviewMistakesLink attemptId={latest.id} />
+                    </div>
+                  )}
+                </div>
+              )}
+            </Card>
+
+            {/* Daily goal */}
+            <Card className="!p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                  <Flame className="h-4 w-4 text-amber-500" />
+                  Daily goal
+                </h2>
+                <div className="flex items-center gap-1">
+                  <GoalBtn
+                    onClick={() => updateGoal(dailyGoal - 1)}
+                    label="−"
+                    disabled={dailyGoal <= 1}
+                  />
+                  <span className="w-6 text-center text-sm font-bold tabular-nums text-slate-800">
+                    {dailyGoal}
+                  </span>
+                  <GoalBtn
+                    onClick={() => updateGoal(dailyGoal + 1)}
+                    label="+"
+                    disabled={dailyGoal >= 20}
+                  />
+                </div>
+              </div>
+              <div className="mt-3 flex items-baseline justify-between">
+                <span className="text-2xl font-extrabold tabular-nums text-slate-900">
+                  {Math.min(goalDone, dailyGoal)}
+                  <span className="text-sm font-semibold text-slate-500">
+                    {" "}
+                    / {dailyGoal}
+                  </span>
+                </span>
+                <span className="text-xs font-semibold text-slate-500">
+                  tests today
+                </span>
+              </div>
+              <ProgressBar
+                value={(Math.min(goalDone, dailyGoal) / dailyGoal) * 100}
+                tone="success"
+                className="mt-2"
+              />
+              <p className="mt-3 text-xs font-medium text-slate-500">
+                {goalDone >= dailyGoal
+                  ? "Goal smashed — see you tomorrow!"
+                  : streakError
+                    ? `${dailyGoal - goalDone} to go · streak unavailable`
+                    : `${dailyGoal - goalDone} to go · ${stats.streak}-day streak`}
+              </p>
+            </Card>
+          </div>
+
+          {/* ============ Tier 2 — progress (one scroll away) ============ */}
+          <h2 className="text-base font-bold text-slate-900">Progress</h2>
+
           {/* ============ Skill radar + focus + goal ============ */}
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
             <Card className="!p-6">
@@ -758,54 +885,8 @@ export default function DashboardPage() {
                 )}
               </Card>
 
-              {/* Daily goal */}
-              <Card className="!p-5">
-                <div className="flex items-center justify-between">
-                  <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                    <Flame className="h-4 w-4 text-amber-500" />
-                    Daily goal
-                  </h2>
-                  <div className="flex items-center gap-1">
-                    <GoalBtn
-                      onClick={() => updateGoal(dailyGoal - 1)}
-                      label="−"
-                      disabled={dailyGoal <= 1}
-                    />
-                    <span className="w-6 text-center text-sm font-bold tabular-nums text-slate-800">
-                      {dailyGoal}
-                    </span>
-                    <GoalBtn
-                      onClick={() => updateGoal(dailyGoal + 1)}
-                      label="+"
-                      disabled={dailyGoal >= 20}
-                    />
-                  </div>
-                </div>
-                <div className="mt-3 flex items-baseline justify-between">
-                  <span className="text-2xl font-extrabold tabular-nums text-slate-900">
-                    {Math.min(goalDone, dailyGoal)}
-                    <span className="text-sm font-semibold text-slate-500">
-                      {" "}
-                      / {dailyGoal}
-                    </span>
-                  </span>
-                  <span className="text-xs font-semibold text-slate-500">
-                    tests today
-                  </span>
-                </div>
-                <ProgressBar
-                  value={(Math.min(goalDone, dailyGoal) / dailyGoal) * 100}
-                  tone="success"
-                  className="mt-2"
-                />
-                <p className="mt-3 text-xs font-medium text-slate-500">
-                  {goalDone >= dailyGoal
-                    ? "Goal smashed — see you tomorrow!"
-                    : streakError
-                      ? `${dailyGoal - goalDone} to go · streak unavailable`
-                      : `${dailyGoal - goalDone} to go · ${stats.streak}-day streak`}
-                </p>
-              </Card>
+              {/* Weekly recap — this week vs. last week, in plain language */}
+              <WeeklyRecapCard attempts={weeklyRecapAttempts} />
             </div>
           </div>
 
@@ -934,6 +1015,9 @@ export default function DashboardPage() {
             </Card>
           </div>
 
+          {/* ============ Tier 3 — compare (one scroll away) ============ */}
+          <h2 className="text-base font-bold text-slate-900">Compare</h2>
+
           {/* ============ Recent results + leaderboard ============ */}
           <div className="grid gap-6 lg:grid-cols-2">
             {recent.length > 0 && (
@@ -982,22 +1066,8 @@ export default function DashboardPage() {
               </Card>
             )}
 
-            {/* Leaderboard */}
-            <Card className="!p-5">
-              <div className="flex items-center gap-2">
-                <Trophy className="h-4 w-4 text-amber-500" />
-                <h2 className="text-sm font-bold text-slate-900">Leaderboard</h2>
-              </div>
-              <p className="mt-2 text-sm text-slate-500">
-                See where you rank in your group.
-              </p>
-              <Link
-                href="/leaderboard"
-                className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-800"
-              >
-                View group leaderboard
-              </Link>
-            </Card>
+            {/* Leaderboard — own rank + movement, never the rest of the group */}
+            <RankLineCard />
           </div>
         </>
       )}

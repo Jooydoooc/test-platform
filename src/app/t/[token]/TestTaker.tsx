@@ -100,6 +100,11 @@ export function TestTaker({
   // session read, so a student has no way to set this themselves.
   const [preview, setPreview] = useState(false);
   const [resultId, setResultId] = useState<string | undefined>();
+  // attempts.id for this student's attempt — captured from the read-only
+  // mount check / startAttempt (never created here). Only used to link to
+  // the post-submit "Review your answers" page; submitAttempt() itself keys
+  // off testId, not this, so it stays purely a UI convenience value.
+  const [attemptId, setAttemptId] = useState<string | undefined>();
   const [expAwarded, setExpAwarded] = useState(0);
   const [newBadges, setNewBadges] = useState<string[]>([]);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -278,6 +283,9 @@ export function TestTaker({
         setPhase("taking");
         return;
       }
+      if (res.attemptId) {
+        setAttemptId(res.attemptId);
+      }
       if (res.attemptId && res.startedAt && timeLimitSec) {
         // Resuming an in-progress attempt: the clock already started server
         // side, so anchor to that real started_at rather than resetting it.
@@ -374,6 +382,9 @@ export function TestTaker({
         setPhase("done");
         return;
       }
+      if (res.attemptId) {
+        setAttemptId(res.attemptId);
+      }
       if (res.timeLimitSec && res.startedAt) {
         const end = new Date(res.startedAt).getTime() + res.timeLimitSec * 1000;
         setDeadline(end);
@@ -429,16 +440,28 @@ export function TestTaker({
 
   if (phase === "finished") {
     return (
-      <ExamResult
-        scoreEarned={score?.earned}
-        scoreTotal={score?.total}
-        pendingReview={pendingReview}
-        expAwarded={expAwarded}
-        newBadges={newBadges}
-        cause={submitCause}
-        primaryHref={resultId ? `/results?r=${resultId}` : "/tests"}
-        primaryLabel={resultId ? "View full result" : "Back to Tests"}
-      />
+      <div className="space-y-3">
+        <ExamResult
+          scoreEarned={score?.earned}
+          scoreTotal={score?.total}
+          pendingReview={pendingReview}
+          expAwarded={expAwarded}
+          newBadges={newBadges}
+          cause={submitCause}
+          primaryHref={resultId ? `/results?r=${resultId}` : "/tests"}
+          primaryLabel={resultId ? "View full result" : "Back to Tests"}
+        />
+        {attemptId && (
+          <p className="text-center">
+            <Link
+              href={`/results/${attemptId}`}
+              className="text-sm font-semibold text-brand-600 hover:text-brand-700"
+            >
+              Review your answers
+            </Link>
+          </p>
+        )}
+      </div>
     );
   }
 

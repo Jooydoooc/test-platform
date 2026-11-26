@@ -6,10 +6,13 @@ import {
   listHostedTestShareLinks,
   setTestPublished,
   setHtmlTestPublished,
+  setTestDueAt,
+  setHtmlTestDueAt,
 } from "@/lib/data/tests";
 import type { Level } from "@/lib/database.types";
 import { CopyLink } from "./CopyLink";
 import { PublishToggle } from "./PublishToggle";
+import { DueDateEditor } from "@/components/tests/DueDateEditor";
 
 // Short level labels (mirrors LEVEL_OPTIONS in lib/books.ts) for hosted tests.
 const LEVEL_LABEL: Record<Level, string> = {
@@ -64,26 +67,32 @@ export default async function TestLinksPage() {
               .filter(Boolean)
               .join(" · ");
             return (
-              <Card
-                key={t.id}
-                className="flex items-center justify-between gap-4"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-semibold text-slate-900">
-                    {t.title}
-                  </p>
-                  <p className="truncate text-xs text-slate-500">
-                    {path}
-                    {tags && ` · ${tags}`}
-                  </p>
+              <Card key={t.id} className="flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-slate-900">
+                      {t.title}
+                    </p>
+                    <p className="truncate text-xs text-slate-500">
+                      {path}
+                      {tags && ` · ${tags}`}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <CopyLink path={path} />
+                    <PublishToggle
+                      testId={t.id}
+                      initialPublished={t.published}
+                      kind="interactive test"
+                      setPublished={setHtmlTestPublished}
+                    />
+                  </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-3">
-                  <CopyLink path={path} />
-                  <PublishToggle
+                <div className="flex justify-end border-t border-slate-100 pt-3">
+                  <DueDateEditor
                     testId={t.id}
-                    initialPublished={t.published}
-                    kind="interactive test"
-                    setPublished={setHtmlTestPublished}
+                    initialDueAt={t.dueAt}
+                    setDueAt={setHtmlTestDueAt}
                   />
                 </div>
               </Card>
@@ -105,30 +114,36 @@ export default async function TestLinksPage() {
           links.map((t) => {
             const path = `/t/${t.token}`;
             return (
-              <Card
-                key={t.id}
-                className="flex items-center justify-between gap-4"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-semibold text-slate-900">
-                    {t.title}
-                  </p>
-                  <a
-                    href={path}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="truncate text-xs text-slate-500 hover:text-brand-600 hover:underline"
-                  >
-                    {path}
-                  </a>
+              <Card key={t.id} className="flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-slate-900">
+                      {t.title}
+                    </p>
+                    <a
+                      href={path}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="truncate text-xs text-slate-500 hover:text-brand-600 hover:underline"
+                    >
+                      {path}
+                    </a>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <CopyLink path={path} />
+                    <PublishToggle
+                      testId={t.id}
+                      initialPublished={t.published}
+                      kind="test"
+                      setPublished={setTestPublished}
+                    />
+                  </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-3">
-                  <CopyLink path={path} />
-                  <PublishToggle
+                <div className="flex justify-end border-t border-slate-100 pt-3">
+                  <DueDateEditor
                     testId={t.id}
-                    initialPublished={t.published}
-                    kind="test"
-                    setPublished={setTestPublished}
+                    initialDueAt={t.dueAt}
+                    setDueAt={setTestDueAt}
                   />
                 </div>
               </Card>

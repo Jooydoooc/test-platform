@@ -2,12 +2,394 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Dark mode variable strategy
+ * ---------------------------
+ * ~760 page files hard-code Tailwind color classes (bg-white, text-slate-900,
+ * bg-brand-600, bg-amber-50, ...) and are out of scope for this change. So
+ * dark mode is implemented entirely by redefining what those class NAMES mean
+ * via CSS variables consumed from tailwind.config.ts as
+ * `rgb(var(--c-X-NNN) / <alpha-value>)`, switched by a `.dark` class on
+ * <html> (see the inline script in layout.tsx that sets it before paint).
+ *
+ * - `--c-slate-*`: light values are byte-identical to Tailwind's default
+ *   slate scale (light mode stays pixel-identical). Dark values mirror the
+ *   scale around its midpoint (50<->950, 100<->900, ...), so `text-slate-900`
+ *   (near-black body text) becomes near-white, `bg-slate-50` (lightest
+ *   surface) becomes the darkest, etc. — the standard dark-mode flip.
+ * - `--c-brand-*`: light values are byte-identical to the existing brand
+ *   (navy) scale. Dark values are hand-tuned, NOT a mechanical mirror,
+ *   because brand-600 is a solid button fill sitting under literal
+ *   `text-white` on dozens of pages this change cannot edit — it has to stay
+ *   dark/saturated enough in both themes to keep that white text readable,
+ *   while still being lighter than the page background so buttons don't
+ *   disappear against a near-black page.
+ * - `--c-accent-*` and the pastel status families actually used in the app
+ *   (`--c-amber-*`, `--c-emerald-*`, `--c-red-*`, `--c-rose-*`, `--c-teal-*`,
+ *   `--c-violet-*`, `--c-blue-*`, `--c-orange-*`): light values match
+ *   Tailwind's defaults; dark values are that family's own scale read in
+ *   reverse (50<->900, 100<->800, ...), so e.g. `bg-amber-50` + `text-amber-700`
+ *   (a light tinted badge with a dark label) becomes a dark tinted badge with
+ *   a bright label — same hue, same relative contrast, correct in both modes.
+ *
+ * `white` is deliberately NOT redefined as a variable: `text-white` /
+ * `border-white` / `ring-white` are used throughout on brand-colored and
+ * decorative surfaces (button labels, avatar initials, hero overlays) that
+ * must stay literal white in both themes for contrast. Only the handful of
+ * *background* uses that represent a "card surface" (`bg-white` and its
+ * near-opaque `/60`–`/95` variants) are retargeted to a dark surface color,
+ * via plain `.dark` class-selector overrides below — scoped to the
+ * background property only, so text/border/ring-white are untouched.
+ */
 :root {
   /* Warm near-white study surface (DESIGN_STYLE.md) — not cream, not flat white. */
   --background: #fafaf8;
   --foreground: #1b2130;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     sans-serif;
+  color-scheme: light;
+
+  /* slate (light = Tailwind defaults, byte-identical) */
+  --c-slate-50: 248 250 252;
+  --c-slate-100: 241 245 249;
+  --c-slate-200: 226 232 240;
+  --c-slate-300: 203 213 225;
+  --c-slate-400: 148 163 184;
+  --c-slate-500: 100 116 139;
+  --c-slate-600: 71 85 105;
+  --c-slate-700: 51 65 85;
+  --c-slate-800: 30 41 59;
+  --c-slate-900: 15 23 42;
+  --c-slate-950: 2 6 23;
+
+  /* brand (light = existing navy scale, unchanged) */
+  --c-brand-50: 244 244 242;
+  --c-brand-100: 230 231 233;
+  --c-brand-200: 200 202 209;
+  --c-brand-300: 160 164 174;
+  --c-brand-400: 95 102 117;
+  --c-brand-500: 51 58 74;
+  --c-brand-600: 27 33 48;
+  --c-brand-700: 21 26 38;
+  --c-brand-800: 15 19 28;
+  --c-brand-900: 9 12 18;
+
+  /* accent / gold (light = existing scale, unchanged) */
+  --c-accent-50: 253 247 234;
+  --c-accent-100: 250 237 203;
+  --c-accent-200: 243 216 148;
+  --c-accent-300: 236 195 93;
+  --c-accent-400: 230 179 62;
+  --c-accent-500: 227 168 43;
+  --c-accent-600: 197 140 31;
+  --c-accent-700: 156 108 27;
+  --c-accent-800: 125 86 28;
+  --c-accent-900: 104 71 26;
+
+  /* status pastels (light = Tailwind defaults, byte-identical) */
+  --c-amber-50: 255 251 235;
+  --c-amber-100: 254 243 199;
+  --c-amber-200: 253 230 138;
+  --c-amber-300: 252 211 77;
+  --c-amber-400: 251 191 36;
+  --c-amber-500: 245 158 11;
+  --c-amber-600: 217 119 6;
+  --c-amber-700: 180 83 9;
+  --c-amber-800: 146 64 14;
+  --c-amber-900: 120 53 15;
+
+  --c-emerald-50: 236 253 245;
+  --c-emerald-100: 209 250 229;
+  --c-emerald-200: 167 243 208;
+  --c-emerald-300: 110 231 183;
+  --c-emerald-400: 52 211 153;
+  --c-emerald-500: 16 185 129;
+  --c-emerald-600: 5 150 105;
+  --c-emerald-700: 4 120 87;
+  --c-emerald-800: 6 95 70;
+  --c-emerald-900: 6 78 59;
+
+  --c-red-50: 254 242 242;
+  --c-red-100: 254 226 226;
+  --c-red-200: 254 202 202;
+  --c-red-300: 252 165 165;
+  --c-red-400: 248 113 113;
+  --c-red-500: 239 68 68;
+  --c-red-600: 220 38 38;
+  --c-red-700: 185 28 28;
+  --c-red-800: 153 27 27;
+  --c-red-900: 127 29 29;
+
+  --c-rose-50: 255 241 242;
+  --c-rose-100: 255 228 230;
+  --c-rose-200: 254 205 211;
+  --c-rose-300: 253 164 175;
+  --c-rose-400: 251 113 133;
+  --c-rose-500: 244 63 94;
+  --c-rose-600: 225 29 72;
+  --c-rose-700: 190 18 60;
+  --c-rose-800: 159 18 57;
+  --c-rose-900: 136 19 55;
+
+  --c-teal-50: 240 253 250;
+  --c-teal-100: 204 251 241;
+  --c-teal-200: 153 246 228;
+  --c-teal-300: 94 234 212;
+  --c-teal-400: 45 212 191;
+  --c-teal-500: 20 184 166;
+  --c-teal-600: 13 148 136;
+  --c-teal-700: 15 118 110;
+  --c-teal-800: 17 94 89;
+  --c-teal-900: 19 78 74;
+
+  --c-violet-50: 245 243 255;
+  --c-violet-100: 237 233 254;
+  --c-violet-200: 221 214 254;
+  --c-violet-300: 196 181 253;
+  --c-violet-400: 167 139 250;
+  --c-violet-500: 139 92 246;
+  --c-violet-600: 124 58 237;
+  --c-violet-700: 109 40 217;
+  --c-violet-800: 91 33 182;
+  --c-violet-900: 76 29 149;
+
+  --c-blue-50: 239 246 255;
+  --c-blue-100: 219 234 254;
+  --c-blue-200: 191 219 254;
+  --c-blue-300: 147 197 253;
+  --c-blue-400: 96 165 250;
+  --c-blue-500: 59 130 246;
+  --c-blue-600: 37 99 235;
+  --c-blue-700: 29 78 216;
+  --c-blue-800: 30 64 175;
+  --c-blue-900: 30 58 138;
+
+  --c-orange-50: 255 247 237;
+  --c-orange-100: 255 237 213;
+  --c-orange-200: 254 215 170;
+  --c-orange-300: 253 186 116;
+  --c-orange-400: 251 146 60;
+  --c-orange-500: 249 115 22;
+  --c-orange-600: 234 88 12;
+  --c-orange-700: 194 65 12;
+  --c-orange-800: 154 52 18;
+  --c-orange-900: 124 45 18;
+}
+
+:root.dark {
+  /* Dark page background / body text — near-black blue-grey, not pure black,
+     so cards (dark surface, slightly lighter) still read as "raised". */
+  --background: #0d1117;
+  --foreground: #e6e8ec;
+  color-scheme: dark;
+
+  /* slate — mirrored around the midpoint (50<->950, 100<->900, ...) */
+  --c-slate-50: 2 6 23;
+  --c-slate-100: 15 23 42;
+  --c-slate-200: 30 41 59;
+  --c-slate-300: 51 65 85;
+  --c-slate-400: 71 85 105;
+  --c-slate-500: 100 116 139;
+  --c-slate-600: 148 163 184;
+  --c-slate-700: 203 213 225;
+  --c-slate-800: 226 232 240;
+  --c-slate-900: 241 245 249;
+  --c-slate-950: 248 250 252;
+
+  /* brand — hand-tuned (see note above), not a mirror */
+  --c-brand-50: 22 28 43;
+  --c-brand-100: 27 34 54;
+  --c-brand-200: 36 47 71;
+  --c-brand-300: 48 57 90;
+  --c-brand-400: 66 78 120;
+  --c-brand-500: 119 132 171;
+  --c-brand-600: 86 100 144;
+  --c-brand-700: 70 82 122;
+  --c-brand-800: 58 69 102;
+  --c-brand-900: 46 55 82;
+
+  /* accent / gold — mirrored, same technique as the status pastels below */
+  --c-accent-50: 104 71 26;
+  --c-accent-100: 125 86 28;
+  --c-accent-200: 156 108 27;
+  --c-accent-300: 197 140 31;
+  --c-accent-400: 227 168 43;
+  --c-accent-500: 230 179 62;
+  --c-accent-600: 236 195 93;
+  --c-accent-700: 243 216 148;
+  --c-accent-800: 250 237 203;
+  --c-accent-900: 253 247 234;
+
+  /* status pastels — each family's scale read in reverse (50<->900, ...) */
+  --c-amber-50: 120 53 15;
+  --c-amber-100: 146 64 14;
+  --c-amber-200: 180 83 9;
+  --c-amber-300: 217 119 6;
+  --c-amber-400: 245 158 11;
+  --c-amber-500: 251 191 36;
+  --c-amber-600: 252 211 77;
+  --c-amber-700: 253 230 138;
+  --c-amber-800: 254 243 199;
+  --c-amber-900: 255 251 235;
+
+  --c-emerald-50: 6 78 59;
+  --c-emerald-100: 6 95 70;
+  --c-emerald-200: 4 120 87;
+  --c-emerald-300: 5 150 105;
+  --c-emerald-400: 16 185 129;
+  --c-emerald-500: 52 211 153;
+  --c-emerald-600: 110 231 183;
+  --c-emerald-700: 167 243 208;
+  --c-emerald-800: 209 250 229;
+  --c-emerald-900: 236 253 245;
+
+  --c-red-50: 127 29 29;
+  --c-red-100: 153 27 27;
+  --c-red-200: 185 28 28;
+  --c-red-300: 220 38 38;
+  --c-red-400: 239 68 68;
+  --c-red-500: 248 113 113;
+  --c-red-600: 252 165 165;
+  --c-red-700: 254 202 202;
+  --c-red-800: 254 226 226;
+  --c-red-900: 254 242 242;
+
+  --c-rose-50: 136 19 55;
+  --c-rose-100: 159 18 57;
+  --c-rose-200: 190 18 60;
+  --c-rose-300: 225 29 72;
+  --c-rose-400: 244 63 94;
+  --c-rose-500: 251 113 133;
+  --c-rose-600: 253 164 175;
+  --c-rose-700: 254 205 211;
+  --c-rose-800: 255 228 230;
+  --c-rose-900: 255 241 242;
+
+  --c-teal-50: 19 78 74;
+  --c-teal-100: 17 94 89;
+  --c-teal-200: 15 118 110;
+  --c-teal-300: 13 148 136;
+  --c-teal-400: 20 184 166;
+  --c-teal-500: 45 212 191;
+  --c-teal-600: 94 234 212;
+  --c-teal-700: 153 246 228;
+  --c-teal-800: 204 251 241;
+  --c-teal-900: 240 253 250;
+
+  --c-violet-50: 76 29 149;
+  --c-violet-100: 91 33 182;
+  --c-violet-200: 109 40 217;
+  --c-violet-300: 124 58 237;
+  --c-violet-400: 139 92 246;
+  --c-violet-500: 167 139 250;
+  --c-violet-600: 196 181 253;
+  --c-violet-700: 221 214 254;
+  --c-violet-800: 237 233 254;
+  --c-violet-900: 245 243 255;
+
+  --c-blue-50: 30 58 138;
+  --c-blue-100: 30 64 175;
+  --c-blue-200: 29 78 216;
+  --c-blue-300: 37 99 235;
+  --c-blue-400: 59 130 246;
+  --c-blue-500: 96 165 250;
+  --c-blue-600: 147 197 253;
+  --c-blue-700: 191 219 254;
+  --c-blue-800: 219 234 254;
+  --c-blue-900: 239 246 255;
+
+  --c-orange-50: 124 45 18;
+  --c-orange-100: 154 52 18;
+  --c-orange-200: 194 65 12;
+  --c-orange-300: 234 88 12;
+  --c-orange-400: 249 115 22;
+  --c-orange-500: 251 146 60;
+  --c-orange-600: 253 186 116;
+  --c-orange-700: 254 215 170;
+  --c-orange-800: 255 237 213;
+  --c-orange-900: 255 247 237;
+}
+
+/*
+ * `white` surfaces. `bg-white` (and its near-opaque `/60`-`/95` variants, used
+ * for sticky headers and dashed empty-state cards) represent a literal "card
+ * surface" and need to go dark. `text-white` / `border-white` / `ring-white`
+ * are left alone on purpose — they sit on brand-colored buttons, avatar
+ * badges and dark hero overlays and must stay pure white in both themes.
+ * Scoped to the background-color property only, so nothing else is affected.
+ */
+.dark .bg-white {
+  background-color: #161b26;
+}
+.dark .bg-white\/60 {
+  background-color: rgb(22 27 38 / 0.6);
+}
+.dark .bg-white\/70 {
+  background-color: rgb(22 27 38 / 0.7);
+}
+.dark .bg-white\/85 {
+  background-color: rgb(22 27 38 / 0.85);
+}
+.dark .bg-white\/90 {
+  background-color: rgb(22 27 38 / 0.9);
+}
+.dark .bg-white\/95 {
+  background-color: rgb(22 27 38 / 0.95);
+}
+
+/*
+ * A handful of `slate-900` uses are not "the darkest neutral" (which the
+ * mirrored scale above correctly inverts) but a literal, always-dark
+ * decorative value: toast pills, modal scrims, and the dashboard/leaderboard
+ * hero gradient (`from-slate-900 via-brand-900 to-brand-800`) that carries
+ * `text-white` across its full width. Pin those specific utility classes to
+ * their original value in both themes so they don't invert to near-white.
+ * `text-slate-900` (the 140+ body-text uses this feature is actually for) is
+ * untouched and still flips to near-white in dark mode via the variable above.
+ */
+.bg-slate-900,
+.from-slate-900 {
+  --tw-bg-opacity: 1;
+  background-color: rgb(15 23 42 / var(--tw-bg-opacity, 1));
+}
+.from-slate-900 {
+  --tw-gradient-from: #0f172a var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(15 23 42 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+.bg-slate-900\/40 {
+  background-color: rgb(15 23 42 / 0.4);
+}
+.bg-slate-900\/45 {
+  background-color: rgb(15 23 42 / 0.45);
+}
+.bg-slate-900\/80 {
+  background-color: rgb(15 23 42 / 0.8);
+}
+
+/*
+ * Text-only contrast fixes for dark mode. The mirrored/hand-tuned scales above
+ * keep fills right, but some shades double as text colour and land under AA on
+ * the dark page: slate-400 (~2.5:1), slate-500 (~4:1), and brand-600/700/800,
+ * which must stay dark as button fills under `text-white`. Scoped to `color`
+ * only, so `bg-*` / `hover:bg-*` fills are untouched. Ratios are vs the dark
+ * card surface (#161b26).
+ */
+.dark .text-slate-400 {
+  color: #8a97ab; /* 5.8:1 */
+}
+.dark .text-slate-500 {
+  color: #94a3b8; /* 6.7:1 */
+}
+.dark .text-brand-600,
+.dark .text-brand-700,
+.dark .text-brand-800 {
+  color: #aab4e0; /* 8.5:1 */
+}
+.dark .hover\:text-brand-700:hover,
+.dark .hover\:text-brand-800:hover,
+.dark .hover\:text-brand-900:hover {
+  color: #c3cbef;
 }
 
 body {
@@ -25,6 +407,7 @@ body {
   );
   /* Gold-tint native controls (checkbox, radio, range) app-wide. */
   accent-color: #e3a82b;
+  transition: background-color 0.15s ease, color 0.15s ease;
   font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -49,9 +432,20 @@ h4 {
   outline-offset: 2px;
 }
 
+/* A near-black outline is invisible against a near-black dark-mode page —
+   swap to a light outline so keyboard focus stays visible in both themes. */
+.dark :where(a, button, input, select, textarea):focus-visible {
+  outline-color: #e6e8ec;
+}
+
 ::selection {
   background: #f3e4c0;
   color: #1b2130;
+}
+
+.dark ::selection {
+  background: #3a4566;
+  color: #e6e8ec;
 }
 
 @media (prefers-reduced-motion: reduce) {

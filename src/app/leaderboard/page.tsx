@@ -2,68 +2,126 @@
 
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Flame, Gem, Trophy, Zap } from "lucide-react";
+import { Flame, Gem, Trophy, TrendingUp, TrendingDown, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui";
 
-const XP_PER_LESSON = 60; // rough estimate used only to phrase "complete N more lessons"
 const PUBLIC_TOP_N = 5; // only the top N are shown publicly; each student always sees their own row
 
-// Real leaderboard rows come from the group_xp_leaderboard() RPC: EXP summed from
-// tests + exercises + vocab practice, scoped to the caller's own group, full names.
-type Player = {
+// ---------------------------------------------------------------------------
+// Categories + periods
+//
+// Real rows come from the leaderboard_board() RPC (migration 0041) — a
+// SECURITY DEFINER function that NEVER returns more than the top 5 + the
+// caller's own row, scoped to the caller's own group. There is no client-side
+// "show all" anymore: the server enforces RANKING_AND_MOTIVATION.md's privacy
+// rule directly, so there is nothing left here to hide/reveal.
+// ---------------------------------------------------------------------------
+
+type Category = "xp" | "top_score" | "most_improved" | "most_active" | "streak" | "vocab";
+type Period = "week" | "month" | "all";
+
+const CATEGORIES: { key: Category; label: string; usesPeriod: boolean }[] = [
+  { key: "xp", label: "XP", usesPeriod: true },
+  { key: "top_score", label: "Top score", usesPeriod: true },
+  { key: "most_improved", label: "Most improved", usesPeriod: false },
+  { key: "most_active", label: "Most active", usesPeriod: true },
+  { key: "streak", label: "Longest streak", usesPeriod: false },
+  { key: "vocab", label: "Vocab champion", usesPeriod: true },
+];
+
+const PERIODS: { key: Period; label: string }[] = [
+  { key: "week", label: "This week" },
+  { key: "month", label: "This month" },
+  { key: "all", label: "All time" },
+];
+
+// What a visible zero/"no data" row means, per category — shown only when the
+// server returns nothing to rank (RANKING_AND_MOTIVATION.md: a leaderboard
+// should motivate, never read as a public failure grade, so an empty board
+// gets an encouraging next step, not a blank "0%" row for every student).
+const EMPTY_COPY: Record<Category, string> = {
+  xp: "No XP earned yet in this group for this period. Finish a task, test, or vocab review to get on the board.",
+  top_score: "No graded results yet for this period. Take a test to appear here.",
+  most_improved: "Nobody has scores in both this month and last month yet — this fills in once you've completed graded work in two different months.",
+  most_active: "No completed tasks yet for this period.",
+  streak: "No active streaks right now. Keep a scheduled-session streak alive to appear here.",
+  vocab: "Complete at least 3 vocabulary exercises to appear on this leaderboard.",
+};
+
+// Format the category's raw metric for display. Formats here are intentionally
+// terse (this is a leaderboard row, not a stats page).
+function formatMetric(category: Category, metric: number): string {
+  switch (category) {
+    case "xp":
+      return `${Math.round(metric).toLocaleString()} xp`;
+    case "top_score":
+    case "vocab":
+      return `${Math.round(metric * 100)}%`;
+    case "most_improved": {
+      const pts = Math.round(metric * 100);
+      return `${pts >= 0 ? "+" : ""}${pts}%`;
+    }
+    case "most_active": {
+      const n = Math.round(metric);
+      return `${n} ${n === 1 ? "task" : "tasks"}`;
+    }
+    case "streak": {
+      const n = Math.round(metric);
+      return `${n}-day streak`;
+    }
+  }
+}
+
+// Secondary context line under a name — what backs the headline metric.
+function formatSupport(category: Category, supportCount: number): string {
+  switch (category) {
+    case "xp":
+      return `${supportCount} ${supportCount === 1 ? "activity" : "activities"}`;
+    case "top_score":
+      return `${supportCount} graded ${supportCount === 1 ? "result" : "results"}`;
+    case "most_improved":
+      return `${supportCount} ${supportCount === 1 ? "skill" : "skills"} improving`;
+    case "most_active":
+      return `${supportCount} completed`;
+    case "streak":
+      return "scheduled-session streak";
+    case "vocab":
+      return `${supportCount} ${supportCount === 1 ? "review" : "reviews"}`;
+  }
+}
+
+// Raw shape returned by leaderboard_board(). Snake_case kept local to this
+// file's data boundary; everything downstream uses the camelCase BoardRow.
+interface BoardRpcRow {
+  rank: number;
+  student_id: string;
+  display_name: string;
+  metric: number;
+  support_count: number;
+  is_me: boolean;
+  group_size: number;
+  xp_total: number | null;
+  movement_dir: "up" | "down" | "new" | null;
+  movement_n: number | null;
+}
+
+interface BoardRow {
+  rank: number;
   id: string;
   name: string;
-  streak: number;
-  xpWeek: number;
-  xpMonth: number;
-  xpTotal: number;
+  metric: number;
+  supportCount: number;
   isMe: boolean;
-  activity: number;
-};
+  groupSize: number;
+  xpTotal: number | null;
+  movementDir: "up" | "down" | "new" | null;
+  movementN: number | null;
+}
 
-type Period = "week" | "month" | "total";
-
-type Tier = {
-  key: string;
-  label: string;
-  slogan: string;
-  min: number;
-  span: number;
-  Icon: () => React.ReactElement;
-  from: string;
-  to: string;
-  text: string;
-  badge: string;
-};
-
-type PlayerWithXp = Player & { xp: number; tier: Tier };
-
-type Badge = { Icon: LucideIcon; label: string };
-
-type Division = {
-  label: string;
-  progressPct: number;
-  xpToNext: number | null;
-  nextLabel: string | null;
-};
-
-/* Shade a hex colour toward white (amt > 0) or black (amt < 0), amt in -1..1. */
-function shade(hex: string, amt: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  let r = (n >> 16) & 255,
-    g = (n >> 8) & 255,
-    b = n & 255;
-  if (amt >= 0) {
-    r += (255 - r) * amt;
-    g += (255 - g) * amt;
-    b += (255 - b) * amt;
-  } else {
-    r *= 1 + amt;
-    g *= 1 + amt;
-    b *= 1 + amt;
-  }
-  return "#" + [r, g, b].map((x) => Math.round(x).toString(16).padStart(2, "0")).join("");
+interface TierCountRpcRow {
+  tier_key: string;
+  cnt: number;
 }
 
 /* ============================================================
@@ -73,12 +131,13 @@ function shade(hex: string, amt: number): string {
    (rendered once via <BadgeDefs/>) give real specular relief
    and gemstone refraction. Restyled from a dark glass mock to
    sit on the app's light surfaces. Top-left is the light source.
+   XP-tier only: tiers are an XP concept, so these render on the
+   "XP" category only — other categories use a plain rank disc.
    ============================================================ */
 function BadgeDefs() {
   return (
     <svg width="0" height="0" aria-hidden="true" style={{ position: "absolute" }}>
       <defs>
-        {/* realistic bevel: blurred alpha-based specular lighting */}
         <filter id="bevel" x="-40%" y="-40%" width="180%" height="180%">
           <feGaussianBlur in="SourceAlpha" stdDeviation="2.2" result="blur" />
           <feSpecularLighting in="blur" surfaceScale="4" specularConstant="0.85" specularExponent="14" lightingColor="#ffffff" result="spec">
@@ -87,7 +146,6 @@ function BadgeDefs() {
           <feComposite in="spec" in2="SourceAlpha" operator="in" result="specClip" />
           <feComposite in="SourceGraphic" in2="specClip" operator="arithmetic" k1="0" k2="1" k3="0.55" k4="0" />
         </filter>
-        {/* glass gem inner refraction */}
         <filter id="innerShadow" x="-40%" y="-40%" width="180%" height="180%">
           <feOffset dx="0" dy="3" />
           <feGaussianBlur stdDeviation="2.5" result="off" />
@@ -96,7 +154,6 @@ function BadgeDefs() {
           <feComposite in2="inv" operator="in" />
           <feComposite in2="SourceGraphic" operator="over" />
         </filter>
-        {/* brushed metal grain */}
         <filter id="grain" x="-20%" y="-20%" width="140%" height="140%">
           <feTurbulence type="fractalNoise" baseFrequency="0.012 0.9" numOctaves="2" seed="7" result="noise" />
           <feColorMatrix in="noise" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.5 0" />
@@ -107,7 +164,6 @@ function BadgeDefs() {
 }
 
 const overlay = { mixBlendMode: "overlay" as const };
-
 const badgeSvg = { overflow: "visible" as const };
 
 const IronIcon = () => (
@@ -327,29 +383,32 @@ const ChallengerIcon = () => (
   </svg>
 );
 
+type Tier = {
+  key: string;
+  label: string;
+  slogan: string;
+  min: number;
+  span: number;
+  Icon: () => React.ReactElement;
+  text: string;
+  badge: string;
+};
+
 /* Nine tiers: brushed metal (Iron→Gold) into cut crystal (Platinum→Challenger).
-   XP thresholds remapped from the previous ladder so ranks stay well-spread. */
+   Thresholds mirrored EXACTLY in leaderboard_tier_counts() (migration 0041) —
+   keep the two in sync if either changes. */
 const TIERS: Tier[] = [
-  { key: "iron", label: "Iron", slogan: "Every climb starts here.", min: 0, span: 200, Icon: IronIcon, from: "#e5e7eb", to: "#4b4f56", text: "text-slate-500", badge: "bg-slate-100 text-slate-600" },
-  { key: "bronze", label: "Bronze", slogan: "Finding your footing.", min: 200, span: 300, Icon: BronzeIcon, from: "#fde9d3", to: "#c17f42", text: "text-orange-800", badge: "bg-orange-100 text-orange-800" },
-  { key: "silver", label: "Silver", slogan: "Picking up speed.", min: 500, span: 400, Icon: SilverIcon, from: "#eef2f6", to: "#9aa4b0", text: "text-slate-600", badge: "bg-slate-100 text-slate-600" },
-  { key: "gold", label: "Gold", slogan: "Time to shine.", min: 900, span: 500, Icon: GoldIcon, from: "#fdecc0", to: "#d9a021", text: "text-amber-700", badge: "bg-amber-100 text-amber-800" },
-  { key: "platinum", label: "Platinum", slogan: "Rare air now.", min: 1400, span: 600, Icon: PlatinumIcon, from: "#d3faf3", to: "#1f8a8a", text: "text-teal-700", badge: "bg-teal-100 text-teal-700" },
-  { key: "diamond", label: "Diamond", slogan: "Cut from something harder.", min: 2000, span: 800, Icon: DiamondIcon, from: "#dbe6ff", to: "#3454c9", text: "text-blue-700", badge: "bg-blue-100 text-blue-700" },
-  { key: "master", label: "Master", slogan: "Among the elite.", min: 2800, span: 1000, Icon: MasterIcon, from: "#ecdcff", to: "#7a35b8", text: "text-violet-700", badge: "bg-violet-100 text-violet-700" },
-  { key: "grandmaster", label: "Grandmaster", slogan: "Few ever reach this.", min: 3800, span: 1200, Icon: GrandmasterIcon, from: "#ffd9dd", to: "#c22c3a", text: "text-rose-700", badge: "bg-rose-100 text-rose-700" },
-  { key: "challenger", label: "Challenger", slogan: "The very top.", min: 5000, span: 1500, Icon: ChallengerIcon, from: "#fff2c2", to: "#d99a1e", text: "text-amber-600", badge: "bg-amber-100 text-amber-800" },
+  { key: "iron", label: "Iron", slogan: "Every climb starts here.", min: 0, span: 200, Icon: IronIcon, text: "text-slate-500", badge: "bg-slate-100 text-slate-600" },
+  { key: "bronze", label: "Bronze", slogan: "Finding your footing.", min: 200, span: 300, Icon: BronzeIcon, text: "text-orange-800", badge: "bg-orange-100 text-orange-800" },
+  { key: "silver", label: "Silver", slogan: "Picking up speed.", min: 500, span: 400, Icon: SilverIcon, text: "text-slate-600", badge: "bg-slate-100 text-slate-600" },
+  { key: "gold", label: "Gold", slogan: "Time to shine.", min: 900, span: 500, Icon: GoldIcon, text: "text-amber-700", badge: "bg-amber-100 text-amber-800" },
+  { key: "platinum", label: "Platinum", slogan: "Rare air now.", min: 1400, span: 600, Icon: PlatinumIcon, text: "text-teal-700", badge: "bg-teal-100 text-teal-700" },
+  { key: "diamond", label: "Diamond", slogan: "Cut from something harder.", min: 2000, span: 800, Icon: DiamondIcon, text: "text-blue-700", badge: "bg-blue-100 text-blue-700" },
+  { key: "master", label: "Master", slogan: "Among the elite.", min: 2800, span: 1000, Icon: MasterIcon, text: "text-violet-700", badge: "bg-violet-100 text-violet-700" },
+  { key: "grandmaster", label: "Grandmaster", slogan: "Few ever reach this.", min: 3800, span: 1200, Icon: GrandmasterIcon, text: "text-rose-700", badge: "bg-rose-100 text-rose-700" },
+  { key: "challenger", label: "Challenger", slogan: "The very top.", min: 5000, span: 1500, Icon: ChallengerIcon, text: "text-amber-600", badge: "bg-amber-100 text-amber-800" },
 ];
 const DIVISIONS = ["III", "II", "I"];
-
-const PERIODS: { key: Period; label: string }[] = [
-  { key: "week", label: "This week" },
-  { key: "month", label: "This month" },
-  { key: "total", label: "All time" },
-];
-function xpFor(player: Player, period: Period): number {
-  return period === "week" ? player.xpWeek : period === "month" ? player.xpMonth : player.xpTotal;
-}
 
 function tierFor(xp: number): Tier {
   return [...TIERS].reverse().find((t) => xp >= t.min) || TIERS[0];
@@ -357,7 +416,7 @@ function tierFor(xp: number): Tier {
 function tierIndex(tier: Tier): number {
   return TIERS.findIndex((t) => t.key === tier.key);
 }
-function divisionInfo(xp: number, tier: Tier): Division {
+function divisionInfo(xp: number, tier: Tier) {
   const third = tier.span / 3;
   const position = xp - tier.min;
   const divisionIdx = Math.min(2, Math.floor(position / third));
@@ -381,15 +440,6 @@ function divisionInfo(xp: number, tier: Tier): Division {
   };
 }
 
-function getBadges(player: Player, pool: Player[]): Badge[] {
-  const badges: Badge[] = [];
-  const maxWeek = Math.max(0, ...pool.map((p) => p.xpWeek));
-  if (player.streak >= 7) badges.push({ Icon: Flame, label: "7-day streak" });
-  if (player.xpWeek === maxWeek && maxWeek > 0) badges.push({ Icon: Zap, label: "Fast learner" });
-  if (player.xpTotal >= 3000) badges.push({ Icon: Gem, label: "Gem tier" });
-  return badges;
-}
-
 /* Renders a tier's shield badge at a given pixel size. */
 function Medallion({ tier, size = 52 }: { tier: Tier; size?: number }) {
   const Icon = tier.Icon;
@@ -405,70 +455,137 @@ function Medallion({ tier, size = 52 }: { tier: Tier; size?: number }) {
   );
 }
 
+/* Plain rank disc used by every non-XP category (tiers are an XP concept —
+   see TIERS comment above; other categories get a simple numbered circle
+   instead of an XP gem that would not mean anything for, say, a streak). */
+function RankDisc({ rank, size = 52 }: { rank: number; size?: number }) {
+  const tone =
+    rank === 1 ? "bg-amber-100 text-amber-700 ring-2 ring-amber-300" : rank === 2 ? "bg-slate-100 text-slate-600 ring-1 ring-slate-200" : rank === 3 ? "bg-orange-100 text-orange-700 ring-1 ring-orange-200" : "bg-slate-50 text-slate-500 ring-1 ring-slate-200";
+  return (
+    <div
+      className={`shrink-0 rounded-full flex items-center justify-center font-bold tabular-nums ${tone}`}
+      style={{ width: size, height: size, fontSize: size * 0.34 }}
+      aria-hidden="true"
+    >
+      #{rank}
+    </div>
+  );
+}
+
+type Badge = { Icon: LucideIcon; label: string };
+
+function getBadges(row: BoardRow, category: Category): Badge[] {
+  const badges: Badge[] = [];
+  if (category === "streak" && row.metric >= 7) badges.push({ Icon: Flame, label: "7-day streak" });
+  if (category === "xp" && (row.xpTotal ?? 0) >= 3000) badges.push({ Icon: Gem, label: "Gem tier" });
+  return badges;
+}
+
+// Rank movement vs 7 days ago (xp category only). Text + aria-label, never
+// colour alone; drops are styled no louder than "unchanged" (muted slate, same
+// weight as the up arrow) — the spec is explicit that movement must never
+// shame. No animation is added at all, which is the simplest way to respect
+// prefers-reduced-motion by construction rather than by a media-query escape
+// hatch.
+function Movement({ dir, n }: { dir: "up" | "down" | "new" | null; n: number | null }) {
+  if (!dir) return null;
+  if (dir === "new") {
+    return (
+      <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-brand-600" aria-label="New to the rankings this week">
+        <Sparkles className="h-3 w-3" aria-hidden="true" /> new
+      </span>
+    );
+  }
+  const up = dir === "up";
+  const label = up ? `Moved up ${n} place${n === 1 ? "" : "s"} since last week` : `Moved down ${n} place${n === 1 ? "" : "s"} since last week`;
+  const Icon = up ? TrendingUp : TrendingDown;
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 text-[11px] font-semibold tabular-nums ${up ? "text-emerald-600" : "text-slate-400"}`}
+      aria-label={label}
+      title={label}
+    >
+      <Icon className="h-3 w-3" aria-hidden="true" />
+      {n}
+    </span>
+  );
+}
+
 const PODIUM_STYLE: Record<number, { h: string; ring: string; medal: string; order: string }> = {
   1: { h: "pt-2 pb-5", ring: "ring-2 ring-amber-300", medal: "bg-amber-400 text-amber-900", order: "order-2" },
   2: { h: "pt-6 pb-4", ring: "ring-1 ring-slate-200", medal: "bg-slate-300 text-slate-700", order: "order-1" },
   3: { h: "pt-6 pb-4", ring: "ring-1 ring-slate-200", medal: "bg-orange-300 text-orange-900", order: "order-3" },
 };
 
-function PodiumCard({ player, rank, isMe }: { player: PlayerWithXp; rank: number; isMe: boolean }) {
-  const tier = player.tier; // lifetime rank; XP figure below reflects the selected period
+function PodiumCard({
+  row,
+  rank,
+  category,
+  showMovement,
+}: {
+  row: BoardRow;
+  rank: number;
+  category: Category;
+  showMovement: boolean;
+}) {
   const s = PODIUM_STYLE[rank];
+  const tier = category === "xp" && row.xpTotal != null ? tierFor(row.xpTotal) : null;
   return (
     <div className={`${s.order} min-w-[104px] sm:min-w-0 sm:flex-1 flex flex-col items-center bg-white rounded-2xl ${s.ring} ${s.h} px-3 relative shrink-0 transition-transform hover:-translate-y-1`}>
       {rank === 1 && <Trophy className="w-5 h-5 text-amber-400 absolute -top-3" strokeWidth={2} aria-hidden="true" />}
       <div className="relative mt-2">
-        <Medallion tier={tier} size={52} />
+        {tier ? <Medallion tier={tier} size={52} /> : <RankDisc rank={rank} size={52} />}
         <span className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center ${s.medal}`}>{rank}</span>
       </div>
-      <p className={`mt-2.5 font-semibold text-sm truncate max-w-[90px] ${isMe ? "text-slate-900" : "text-slate-800"}`}>
-        {player.name}
-        {isMe && " (you)"}
+      <p className={`mt-2.5 font-semibold text-sm truncate max-w-[90px] ${row.isMe ? "text-slate-900" : "text-slate-800"}`}>
+        {row.name}
+        {row.isMe && " (you)"}
       </p>
-      <p className="text-xs font-semibold text-slate-600 tabular-nums">{player.xp.toLocaleString()} xp</p>
+      <p className="text-xs font-semibold text-slate-600 tabular-nums">{formatMetric(category, row.metric)}</p>
+      {showMovement && <Movement dir={row.movementDir} n={row.movementN} />}
     </div>
   );
 }
 
-function RankRow({ player, rank, isMe, badges }: { player: PlayerWithXp; rank: number; isMe: boolean; badges: Badge[] }) {
-  const tier = player.tier;
+function RankRow({
+  row,
+  category,
+  badges,
+  showMovement,
+}: {
+  row: BoardRow;
+  category: Category;
+  badges: Badge[];
+  showMovement: boolean;
+}) {
+  const tier = category === "xp" && row.xpTotal != null ? tierFor(row.xpTotal) : null;
   return (
-    <div className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors ${isMe ? "bg-brand-50" : "hover:bg-slate-50"}`}>
-      <span className={`text-sm font-bold w-7 text-center shrink-0 tabular-nums ${rank <= 3 ? "text-slate-700" : "text-slate-500"}`}>#{rank}</span>
-      <Medallion tier={tier} size={32} />
+    <div className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors ${row.isMe ? "bg-brand-50" : "hover:bg-slate-50"}`}>
+      <span className={`text-sm font-bold w-7 text-center shrink-0 tabular-nums ${row.rank <= 3 ? "text-slate-700" : "text-slate-500"}`}>#{row.rank}</span>
+      {tier ? <Medallion tier={tier} size={32} /> : <RankDisc rank={row.rank} size={32} />}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 flex-wrap">
-          <p className={`text-sm truncate ${isMe ? "font-semibold text-brand-700" : "font-medium text-slate-700"}`}>{player.name}</p>
-          {isMe && <span className="text-[10px] bg-brand-600 text-white px-1.5 py-0.5 rounded-full font-semibold">you</span>}
+          <p className={`text-sm truncate ${row.isMe ? "font-semibold text-brand-700" : "font-medium text-slate-700"}`}>{row.name}</p>
+          {row.isMe && <span className="text-[10px] bg-brand-600 text-white px-1.5 py-0.5 rounded-full font-semibold">you</span>}
+          {showMovement && <Movement dir={row.movementDir} n={row.movementN} />}
           {badges.map((b) => (
             <span key={b.label} aria-label={b.label} title={b.label} className="inline-flex">
               <b.Icon className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
             </span>
           ))}
         </div>
-        <p className="text-[11px] text-slate-500">
-          {tier.label} · {player.activity} {player.activity === 1 ? "activity" : "activities"}
-        </p>
+        <p className="text-[11px] text-slate-500">{formatSupport(category, row.supportCount)}</p>
       </div>
-      <span className="text-sm font-semibold text-slate-700 shrink-0 tabular-nums">{player.xp.toLocaleString()} xp</span>
+      <span className="text-sm font-semibold text-slate-700 shrink-0 tabular-nums">{formatMetric(category, row.metric)}</span>
     </div>
   );
 }
 
-/* Compact side-panel row for one tier — de-emphasised so the standings stay the focus.
-   Each tier has three steps (divisions III → II → I); `stepsDone` (0–3) reflects the
-   viewer's progress, with the current step ring-highlighted on their own tier. */
-function TierListItem({
-  tier,
-  count,
-  isCurrent,
-  stepsDone,
-}: {
-  tier: Tier;
-  count: number;
-  isCurrent: boolean;
-  stepsDone: number;
-}) {
+/* Compact side-panel row for one tier — de-emphasised so the standings stay
+   the focus. Counts come straight from leaderboard_tier_counts() (an
+   aggregate, no names) — never from reconstructing a full member list
+   client-side. */
+function TierListItem({ tier, count, isCurrent, stepsDone }: { tier: Tier; count: number | null; isCurrent: boolean; stepsDone: number }) {
   return (
     <div className={`flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors ${isCurrent ? "bg-brand-50 ring-1 ring-brand-200" : "hover:bg-slate-50"}`}>
       <Medallion tier={tier} size={30} />
@@ -485,13 +602,7 @@ function TierListItem({
               <span
                 key={d}
                 title={`${tier.label} division ${d}`}
-                className={`flex-1 rounded text-center text-[9px] font-bold leading-4 ${
-                  current
-                    ? "bg-brand-600 text-white"
-                    : done
-                      ? tier.badge
-                      : "bg-slate-100 text-slate-300"
-                }`}
+                className={`flex-1 rounded text-center text-[9px] font-bold leading-4 ${current ? "bg-brand-600 text-white" : done ? tier.badge : "bg-slate-100 text-slate-300"}`}
               >
                 {d}
               </span>
@@ -499,33 +610,50 @@ function TierListItem({
           })}
         </div>
       </div>
-      <span className={`shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${count > 0 ? tier.badge : "bg-slate-50 text-slate-300"}`}>{count}</span>
+      {count !== null && (
+        <span className={`shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${count > 0 ? tier.badge : "bg-slate-50 text-slate-300"}`}>{count}</span>
+      )}
     </div>
   );
 }
 
-type LeaderRow = {
-  student_id: string;
-  display_name: string;
-  xp_total: number;
-  xp_week: number;
-  xp_month: number;
-  streak: number;
-  activity_count: number;
-  is_me: boolean;
-};
+// ---------------------------------------------------------------------------
+// Accessible tablist keyboard navigation (shared by category + period tabs).
+// Arrow keys move focus AND selection (per WAI-ARIA tabs pattern); Home/End
+// jump to the first/last tab. Looks up sibling [role="tab"] buttons from the
+// event target rather than threading refs through every caller.
+// ---------------------------------------------------------------------------
+function onTabsKeyDown<T extends string>(e: React.KeyboardEvent<HTMLButtonElement>, keys: T[], select: (key: T) => void) {
+  const list = e.currentTarget.closest('[role="tablist"]');
+  if (!list) return;
+  const tabs = Array.from(list.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  const idx = tabs.indexOf(e.currentTarget);
+  let nextIdx = idx;
+  if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+  else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+  else if (e.key === "Home") nextIdx = 0;
+  else if (e.key === "End") nextIdx = tabs.length - 1;
+  else return;
+  e.preventDefault();
+  tabs[nextIdx]?.focus();
+  select(keys[nextIdx]);
+}
 
 export default function LeaderboardPage() {
-  const [period, setPeriod] = useState<Period>("total");
-  const [showAll, setShowAll] = useState(false);
-  const [showAllTiers, setShowAllTiers] = useState(false);
-  const [rows, setRows] = useState<LeaderRow[] | null>(null);
+  const [category, setCategory] = useState<Category>("xp");
+  const [period, setPeriod] = useState<Period>("all");
+  const [rows, setRows] = useState<BoardRow[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [tierCounts, setTierCounts] = useState<Record<string, number>>({});
+  // True once leaderboard_tier_counts() has returned successfully at least
+  // once this session; false after any error/rejection, so the ladder can
+  // render without implying every tier is empty (0) when counts just failed
+  // to load.
+  const [tierCountsAvailable, setTierCountsAvailable] = useState(true);
 
-  // Real data: group_xp_leaderboard() sums EXP from tests + exercises + vocab
-  // practice, scoped by RLS to the caller's own group. Client read (RPC is
-  // grant-execute to authenticated); the function itself does the group scoping.
-  // Extracted so the failed state can offer a "Try again" without a full reload.
+  const activeCategory = CATEGORIES.find((c) => c.key === category)!;
+  const effectivePeriod: Period = activeCategory.usesPeriod ? period : "all";
+
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -534,99 +662,132 @@ export default function LeaderboardPage() {
     };
   }, []);
 
+  // Guards against a stale-response race: switching tabs quickly (e.g. XP ->
+  // Streak) fires a new request before the previous one resolves. Each call
+  // captures the current counter value as its own id; a response is only
+  // applied if that id is still the latest by the time it comes back,
+  // otherwise a slow XP response landing after a fast Streak response can no
+  // longer clobber it.
+  const requestIdRef = useRef(0);
+
+  // Real data: leaderboard_board() (migration 0041) is SECURITY DEFINER and
+  // already enforces the top-5-or-own-row cut + group/role scoping server
+  // side — this client never receives, and so can never leak, the rest of
+  // the group. Re-fetched whenever the category or (for categories that use
+  // it) the period changes.
   const loadBoard = useCallback(() => {
     setRows(null);
     setFailed(false);
-    createClient()
-      .rpc("group_xp_leaderboard")
-      .then(({ data, error }) => {
-        if (!mounted.current) return;
+    const reqId = ++requestIdRef.current;
+    // Wrapped in Promise.resolve(): the Supabase query builder's own
+    // .then() returns a bare PromiseLike (no .catch), so a rejected
+    // promise — a thrown network error, not a returned `{ error }` —
+    // would otherwise have nowhere to land.
+    Promise.resolve(
+      createClient().rpc("leaderboard_board", { p_category: category, p_period: effectivePeriod }),
+    )
+      .then(({ data, error }: { data: BoardRpcRow[] | null; error: unknown }) => {
+        if (!mounted.current || reqId !== requestIdRef.current) return;
         if (error) {
           setFailed(true);
           setRows([]);
-        } else {
-          setRows((data ?? []) as LeaderRow[]);
+          return;
         }
+        setRows(
+          (data ?? []).map((r): BoardRow => ({
+            rank: r.rank,
+            id: r.student_id,
+            name: r.display_name || "Student",
+            metric: r.metric,
+            supportCount: r.support_count,
+            isMe: r.is_me,
+            groupSize: r.group_size,
+            xpTotal: r.xp_total,
+            movementDir: r.movement_dir,
+            movementN: r.movement_n,
+          })),
+        );
+      })
+      .catch(() => {
+        // A rejected promise (network drop, etc.) must land in the same
+        // failed state as an `{ error }` response — otherwise rows stays
+        // null forever and the page is stuck on "Loading standings…".
+        if (!mounted.current || reqId !== requestIdRef.current) return;
+        setFailed(true);
+        setRows([]);
       });
-  }, []);
+  }, [category, effectivePeriod]);
 
   useEffect(() => {
     loadBoard();
   }, [loadBoard]);
 
-  const withXp = useMemo<PlayerWithXp[]>(() => {
-    const players: Player[] = (rows ?? []).map((r) => ({
-      id: r.student_id,
-      name: r.display_name || "Student",
-      streak: r.streak,
-      xpWeek: r.xp_week,
-      xpMonth: r.xp_month,
-      xpTotal: r.xp_total,
-      isMe: r.is_me,
-      activity: r.activity_count,
-    }));
-    return players
-      .map((p) => ({ ...p, xp: xpFor(p, period), tier: tierFor(p.xpTotal) }))
-      .sort((a, b) => b.xp - a.xp);
-  }, [rows, period]);
+  // Tier-ladder aggregate counts (no names) — fetched once; only rendered on
+  // the XP tab, since tiers are an XP concept.
+  useEffect(() => {
+    let active = true;
+    // See loadBoard() above: Promise.resolve() wraps the query builder's
+    // PromiseLike so a rejected promise has a .catch to land in.
+    Promise.resolve(createClient().rpc("leaderboard_tier_counts"))
+      .then(({ data, error }: { data: TierCountRpcRow[] | null; error: unknown }) => {
+        if (!active) return;
+        if (error) {
+          setTierCountsAvailable(false);
+          return;
+        }
+        const map: Record<string, number> = {};
+        for (const r of data ?? []) map[r.tier_key] = r.cnt;
+        setTierCounts(map);
+        setTierCountsAvailable(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setTierCountsAvailable(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const ranked = withXp;
+  const sorted = useMemo(() => [...(rows ?? [])].sort((a, b) => a.rank - b.rank), [rows]);
+  const top = useMemo(() => sorted.filter((r) => r.rank <= PUBLIC_TOP_N), [sorted]);
+  const top3 = top.slice(0, 3);
+  const me = sorted.find((r) => r.isMe) ?? null;
+  const meInTop = !!me && me.rank <= PUBLIC_TOP_N;
 
-  const byTier = useMemo(() => {
-    const map: Record<string, PlayerWithXp[]> = {};
-    for (const t of TIERS) map[t.key] = [];
-    for (const p of withXp) map[p.tier.key].push(p);
-    return map;
-  }, [withXp]);
-
-  // Compute each player's badges once (getBadges scans the whole pool for the
-  // week leader), instead of recomputing per row on every render.
-  const badgesByPlayer = useMemo(() => {
+  // Badges computed per visible row only (top5 + own row) — never over a full
+  // member list that the client no longer has.
+  const badgesByRow = useMemo(() => {
     const map = new Map<string, Badge[]>();
-    for (const p of withXp) map.set(p.id, getBadges(p, withXp));
+    for (const r of sorted) map.set(r.id, getBadges(r, category));
     return map;
-  }, [withXp]);
+  }, [sorted, category]);
 
-  const me = ranked.find((p) => p.isMe) ?? null;
-  const myRank = me ? ranked.findIndex((p) => p.isMe) + 1 : 0;
-  const personAbove = me && myRank > 1 ? ranked[myRank - 2] : null;
-  const xpToPass = personAbove && me ? personAbove.xp - me.xp + 1 : 0;
-
-  // Tier + division are pinned to ALL-TIME XP so the period toggle never demotes a
-  // student's rank badge. The numeric position (#myRank) intentionally tracks the
-  // selected period — labeled "this week / overall" in the card so the two agree.
-  const myTier = me ? tierFor(me.xpTotal) : TIERS[0];
-  const myDiv = me ? divisionInfo(me.xpTotal, myTier) : null;
-  const myTierIdx = tierIndex(myTier);
+  // "Your Progress" card — tier/division only make sense on the XP tab, and
+  // only use the caller's own all-time xpTotal (never another student's).
+  const myTier = category === "xp" && me?.xpTotal != null ? tierFor(me.xpTotal) : null;
+  const myDiv = myTier && me?.xpTotal != null ? divisionInfo(me.xpTotal, myTier) : null;
+  const myTierIdx = myTier ? tierIndex(myTier) : -1;
   const myDivIdx = myDiv ? DIVISIONS.indexOf(myDiv.label) : -1;
-  const lessonsToNextDiv = myDiv && myDiv.xpToNext ? Math.max(1, Math.ceil(myDiv.xpToNext / XP_PER_LESSON)) : null;
-  const lessonPhrase =
-    lessonsToNextDiv == null
-      ? null
-      : lessonsToNextDiv <= 3
-        ? `${lessonsToNextDiv} more lesson${lessonsToNextDiv === 1 ? "" : "s"}`
-        : "a few more lessons";
-  const proximityWord = myDiv && myDiv.progressPct >= 60 ? "close to" : "on your way to";
-  const myBadges = me ? (badgesByPlayer.get(me.id) ?? []) : [];
 
-  // Rank-journey ladder: by default show only tiers that carry meaning right now —
-  // populated tiers plus the viewer's own tier and its immediate neighbours. Empty
-  // tiers collapse behind a "Show full ladder" expander. A viewer with no rank yet
-  // sees the whole aspirational ladder (nothing to anchor a collapse around).
-  const tierShownCollapsed = (idx: number): boolean =>
-    byTier[TIERS[idx].key].length > 0 || (!!me && Math.abs(idx - myTierIdx) <= 1);
-  const hiddenTierCount = me ? TIERS.filter((_, i) => !tierShownCollapsed(i)).length : 0;
+  // Distance to the public top 5: only ever measured against the #5 row,
+  // which is already publicly named in the standings above — never against
+  // an unnamed student outside the returned top-5-or-own-row set.
+  const fifthPlace = top.length === PUBLIC_TOP_N ? top[PUBLIC_TOP_N - 1] : null;
+  const gapToTop5 = me && fifthPlace && !meInTop ? Math.max(0, Math.round(fifthPlace.metric - me.metric)) : null;
 
-  // The rank number reflects the selected period, so name the period alongside it
-  // (a student can be #1 this week but #3 overall). Tier/division stay all-time.
-  const rankScope = period === "total" ? "overall" : period === "week" ? "this week" : "this month";
+  const rankScope = effectivePeriod === "all" ? "overall" : effectivePeriod === "week" ? "this week" : "this month";
 
-  // Legend for the row badges: touch users can't hover the icon-only badges, so
-  // list every badge type that actually appears in the standings, with its label.
+  // The RPC's movement_dir/movement_n always compare ALL-TIME XP rank now vs
+  // 7 days ago (see leaderboard.ts / 0041) — showing it on the week/month tab
+  // would misrepresent movement as being relative to that period's ranking,
+  // which it never is. Only the "all time" XP tab shows it.
+  const showMovement = category === "xp" && effectivePeriod === "all";
+
   const legendBadges: Badge[] = [];
   {
     const seen = new Set<string>();
-    for (const list of badgesByPlayer.values())
+    for (const list of badgesByRow.values())
       for (const b of list)
         if (!seen.has(b.label)) {
           seen.add(b.label);
@@ -634,14 +795,16 @@ export default function LeaderboardPage() {
         }
   }
 
-  const top3 = ranked.slice(0, 3);
-  const visible = showAll ? ranked : ranked.slice(0, PUBLIC_TOP_N);
-  const meVisible = visible.some((p) => p.isMe);
-  const myListIdx = ranked.findIndex((p) => p.isMe);
-  const myRow = myListIdx >= 0 ? ranked[myListIdx] : null;
-
   const loading = rows === null;
-  const hasData = ranked.length > 0;
+  const hasData = sorted.length > 0;
+
+  // Tier journey: populated tiers + the viewer's own tier and its neighbours
+  // stay expanded by default; fully empty, far-away tiers collapse. Mirrors
+  // the prior UX but counts now come from the server aggregate.
+  const [showAllTiers, setShowAllTiers] = useState(false);
+  const tierShownCollapsed = (idx: number): boolean =>
+    (tierCounts[TIERS[idx].key] ?? 0) > 0 || (myTierIdx >= 0 && Math.abs(idx - myTierIdx) <= 1);
+  const hiddenTierCount = myTier ? TIERS.filter((_, i) => !tierShownCollapsed(i)).length : 0;
 
   return (
     <div className="max-w-5xl mx-auto">
@@ -656,16 +819,40 @@ export default function LeaderboardPage() {
             <Trophy className="h-3.5 w-3.5" />
             Leaderboard
           </span>
-          <h1 className="mt-4 text-2xl font-extrabold tracking-tight sm:text-3xl">
-            Your group standings
-          </h1>
+          <h1 className="mt-4 text-2xl font-extrabold tracking-tight sm:text-3xl">Your group standings</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-brand-100/90">
-            Earn XP from tests, exercises, and vocabulary practice, hold your
-            streak, and rise through the tiers against your group.
+            Six ways to show up: XP, top score, most improved, most active, longest streak, and vocabulary. Only the
+            top {PUBLIC_TOP_N} are ever shown publicly — you always know exactly where you stand.
           </p>
         </div>
       </header>
 
+      {/* Category tabs */}
+      <div
+        role="tablist"
+        aria-label="Leaderboard category"
+        className="mb-4 flex flex-wrap gap-1.5 rounded-xl bg-slate-100 p-1.5"
+      >
+        {CATEGORIES.map((c) => (
+          <button
+            key={c.key}
+            role="tab"
+            id={`cat-tab-${c.key}`}
+            aria-selected={category === c.key}
+            aria-controls="leaderboard-panel"
+            tabIndex={category === c.key ? 0 : -1}
+            onClick={() => setCategory(c.key)}
+            onKeyDown={(e) => onTabsKeyDown(e, CATEGORIES.map((x) => x.key), setCategory)}
+            className={`min-h-11 rounded-lg px-3 text-xs sm:text-sm font-semibold transition-colors ${
+              category === c.key ? "bg-white text-brand-600 shadow-sm" : "text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+
+      <div id="leaderboard-panel" role="tabpanel" aria-labelledby={`cat-tab-${category}`}>
       {loading ? (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-10 text-center text-sm text-slate-500">
           Loading standings…
@@ -686,55 +873,63 @@ export default function LeaderboardPage() {
       <div className="min-w-0 space-y-6">
       {hasData ? (
       <>
-      {/* Your Progress Card — only when the viewer is a ranked student in this group */}
-      {me && myDiv && (
+      {/* Your Progress Card — only when the viewer qualifies for this category */}
+      {me && (
       <div className="relative bg-brand-600 rounded-2xl px-5 py-5 text-white overflow-hidden">
         <div className="flex items-center gap-4 mb-2">
-          <div className="bg-white/15 rounded-2xl p-1.5 shrink-0">
-            <Medallion tier={myTier} size={48} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm text-brand-100">
-              You&apos;re <span className="font-bold text-white">#{myRank}</span> {rankScope} in your group
-            </p>
-            <p className="text-xl font-black leading-tight tabular-nums">
-              {myTier.label} {myDiv.label} · {me.xpTotal.toLocaleString()}{" "}
-              <span className="text-sm font-semibold text-brand-200">xp all-time</span>
-            </p>
-            <p className="text-xs text-brand-200 italic mt-0.5">&quot;{myTier.slogan}&quot;</p>
-          </div>
-          {me.streak > 0 && (
-            <div className="flex items-center gap-1 bg-white/15 rounded-lg px-2.5 py-1.5 shrink-0" title={`${me.streak}-day streak`}>
-              <Flame className="w-4 h-4 text-orange-200 fill-orange-200" aria-hidden="true" />
-              <span className="text-sm font-bold">{me.streak}</span>
+          {myTier ? (
+            <div className="bg-white/15 rounded-2xl p-1.5 shrink-0">
+              <Medallion tier={myTier} size={48} />
+            </div>
+          ) : (
+            <div className="bg-white/15 rounded-2xl p-1.5 shrink-0">
+              <RankDisc rank={me.rank} size={48} />
             </div>
           )}
+          <div className="flex-1 min-w-0">
+            <p className="text-sm text-brand-100">
+              You&apos;re <span className="font-bold text-white">#{me.rank}</span> of {me.groupSize} {rankScope} in{" "}
+              {activeCategory.label}
+            </p>
+            <p className="text-xl font-black leading-tight tabular-nums">
+              {myTier && myDiv ? (
+                <>
+                  {myTier.label} {myDiv.label} ·{" "}
+                </>
+              ) : null}
+              {formatMetric(category, me.metric)}
+            </p>
+            {myTier && <p className="text-xs text-brand-200 italic mt-0.5">&quot;{myTier.slogan}&quot;</p>}
+          </div>
+          {showMovement && <Movement dir={me.movementDir} n={me.movementN} />}
         </div>
 
-        <div
-          className="h-2 bg-white/15 rounded-full overflow-hidden mt-3"
-          role="progressbar"
-          aria-valuenow={myDiv.progressPct}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label={`Progress through ${myTier.label} ${myDiv.label}`}
-        >
-          <div className="h-full bg-white rounded-full transition-all duration-700 ease-out" style={{ width: `${myDiv.progressPct}%` }} />
-        </div>
+        {myDiv && (
+          <div
+            className="h-2 bg-white/15 rounded-full overflow-hidden mt-3"
+            role="progressbar"
+            aria-valuenow={myDiv.progressPct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={`Progress through ${myTier!.label} ${myDiv.label}`}
+          >
+            <div className="h-full bg-white rounded-full transition-all duration-700 ease-out motion-reduce:transition-none" style={{ width: `${myDiv.progressPct}%` }} />
+          </div>
+        )}
 
-        <p className="text-xs text-brand-100 mt-2">
-          {myDiv.nextLabel ? `You are ${proximityWord} ${myDiv.nextLabel}. Complete ${lessonPhrase} to get there.` : "Top rank reached — hold your ground."}
-        </p>
+        {myDiv?.nextLabel && (
+          <p className="text-xs text-brand-100 mt-2">You are on your way to {myDiv.nextLabel}.</p>
+        )}
 
-        {personAbove && (
+        {gapToTop5 !== null && gapToTop5 > 0 && (
           <p className="text-xs text-brand-100 mt-1">
-            <span className="font-semibold text-white">{xpToPass.toLocaleString()} xp</span> to pass {personAbove.name}
+            <span className="font-semibold text-white">{formatMetric(category, gapToTop5)}</span> behind the public top {PUBLIC_TOP_N}
           </p>
         )}
 
-        {myBadges.length > 0 && (
+        {(badgesByRow.get(me.id) ?? []).length > 0 && (
           <div className="flex flex-wrap gap-1.5 mt-3">
-            {myBadges.map((b) => (
+            {(badgesByRow.get(me.id) ?? []).map((b) => (
               <span key={b.label} className="flex items-center gap-1 text-[11px] bg-white/15 rounded-full px-2 py-1 font-medium">
                 <b.Icon className="h-3 w-3" aria-hidden="true" /> {b.label}
               </span>
@@ -744,53 +939,53 @@ export default function LeaderboardPage() {
       </div>
       )}
 
-      {/* Time period filter — governs the podium and standings below */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex bg-slate-100 rounded-xl p-1 gap-1" role="tablist" aria-label="Time period">
-          {PERIODS.map((p) => (
-            <button
-              key={p.key}
-              role="tab"
-              aria-selected={period === p.key}
-              onClick={() => setPeriod(p.key)}
-              className={`text-xs sm:text-sm px-3 py-1.5 rounded-lg font-medium transition-colors ${period === p.key ? "bg-white text-brand-600 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
-            >
-              {p.label}
-            </button>
-          ))}
+      {/* Time period filter — hidden for categories where it isn't meaningful */}
+      {activeCategory.usesPeriod && (
+        <div className="flex flex-wrap items-center gap-3">
+          <div role="tablist" aria-label="Time period" className="flex bg-slate-100 rounded-xl p-1 gap-1">
+            {PERIODS.map((p) => (
+              <button
+                key={p.key}
+                role="tab"
+                aria-selected={period === p.key}
+                tabIndex={period === p.key ? 0 : -1}
+                onClick={() => setPeriod(p.key)}
+                onKeyDown={(e) => onTabsKeyDown(e, PERIODS.map((x) => x.key), setPeriod)}
+                className={`min-h-11 text-xs sm:text-sm px-3 rounded-lg font-medium transition-colors ${period === p.key ? "bg-white text-brand-600 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Top 3 podium */}
       <div className="space-y-2">
-        <p className="text-sm font-semibold text-slate-700 px-1">Top 3 {period === "total" ? "of all time" : period === "week" ? "this week" : "this month"}</p>
+        <p className="text-sm font-semibold text-slate-700 px-1">
+          Top 3 · {activeCategory.label}
+          {activeCategory.usesPeriod ? ` · ${effectivePeriod === "all" ? "all time" : effectivePeriod === "week" ? "this week" : "this month"}` : ""}
+        </p>
         <div className="flex items-end gap-3 overflow-x-auto pb-1 sm:overflow-visible">
-          {top3.map((p, i) => (
-            <PodiumCard key={p.id} player={p} rank={i + 1} isMe={p.isMe} />
+          {top3.map((r) => (
+            <PodiumCard key={r.id} row={r} rank={r.rank} category={category} showMovement={showMovement} />
           ))}
         </div>
       </div>
 
-      {/* Standings */}
+      {/* Standings — top 5 + own row, never more */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between px-1">
-          <p className="text-sm font-semibold text-slate-700">Standings</p>
-          {ranked.length > PUBLIC_TOP_N && (
-            <button onClick={() => setShowAll((v) => !v)} className="text-xs font-medium text-brand-600 hover:text-brand-700">
-              {showAll ? "Show top 5" : `Show all (${ranked.length})`}
-            </button>
-          )}
-        </div>
+        <p className="text-sm font-semibold text-slate-700 px-1">Standings</p>
         <div className="bg-white rounded-2xl border border-slate-200 shadow-card divide-y divide-slate-100 overflow-hidden">
-          {visible.map((p, i) => (
-            <RankRow key={p.id} player={p} rank={i + 1} isMe={p.isMe} badges={badgesByPlayer.get(p.id) ?? []} />
+          {top.map((r) => (
+            <RankRow key={r.id} row={r} category={category} badges={badgesByRow.get(r.id) ?? []} showMovement={showMovement} />
           ))}
-          {!showAll && !meVisible && myRow && (
+          {!meInTop && me && (
             <>
               <div className="text-center text-slate-300 text-xs py-1 select-none" aria-hidden="true">
                 ···
               </div>
-              <RankRow player={myRow} rank={myListIdx + 1} isMe badges={badgesByPlayer.get(myRow.id) ?? []} />
+              <RankRow row={me} category={category} badges={badgesByRow.get(me.id) ?? []} showMovement={showMovement} />
             </>
           )}
         </div>
@@ -804,44 +999,40 @@ export default function LeaderboardPage() {
             ))}
           </div>
         )}
-        {!showAll && (
-          <p className="text-[11px] text-slate-500 px-1">
-            Only the top {PUBLIC_TOP_N} are shown publicly. You always see your own position.
-          </p>
-        )}
+        <p className="text-[11px] text-slate-500 px-1">
+          Only the top {PUBLIC_TOP_N} are shown publicly{me ? ` — you're #${me.rank} of ${me.groupSize}` : ""}.
+        </p>
       </div>
       </>
       ) : (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-10 text-center">
           <p className="text-lg font-bold text-slate-900">No standings yet</p>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-slate-600">
-            Once you&apos;re in a group and students start earning XP from tests, exercises, and vocabulary practice, rankings appear here. The rank tiers below are always here to aim for.
-          </p>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-slate-600">{EMPTY_COPY[category]}</p>
         </div>
       )}
       </div>
       {/* end main column */}
 
-      {/* SIDE PANEL — rank ladder, tucked out of the way (drops below standings on mobile) */}
+      {/* SIDE PANEL — rank ladder, XP tab only (tiers are an XP concept) */}
+      {category === "xp" && (
       <aside className="mt-6 lg:mt-0 lg:sticky lg:top-6 space-y-4">
         <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-3">
           <p className="text-sm font-semibold text-slate-700 px-1 mb-1">Rank journey</p>
-          <p className="text-[11px] text-slate-500 px-1 mb-2">Each tier has three steps (III → II → I) · rank comes from all-time XP and never drops.</p>
+          <p className="text-[11px] text-slate-500 px-1 mb-2">
+            Each tier has three steps (III → II → I) · rank comes from all-time XP and never drops.
+            {!tierCountsAvailable && " Counts unavailable right now."}
+          </p>
           <div className="space-y-0.5">
-            {/* Descending: highest tier (Challenger) first, Iron last. Reverse a
-                copy so TIERS + all index math (tierIndex/stepsDone) stay intact.
-                Collapsed by default to the tiers that matter now; empty tiers hide. */}
             {[...TIERS].reverse().map((tier) => {
               const ti = tierIndex(tier);
               if (!showAllTiers && !tierShownCollapsed(ti)) return null;
-              const isCurrent = !!me && tier.key === myTier.key;
-              // Steps cleared: whole tier if below yours, your current division if it's yours, none if above (or if not ranked).
-              const stepsDone = me ? (ti < myTierIdx ? 3 : isCurrent ? myDivIdx + 1 : 0) : 0;
+              const isCurrent = !!myTier && tier.key === myTier.key;
+              const stepsDone = myTier ? (ti < myTierIdx ? 3 : isCurrent ? myDivIdx + 1 : 0) : 0;
               return (
                 <TierListItem
                   key={tier.key}
                   tier={tier}
-                  count={byTier[tier.key].length}
+                  count={tierCountsAvailable ? tierCounts[tier.key] ?? 0 : null}
                   isCurrent={isCurrent}
                   stepsDone={stepsDone}
                 />
@@ -859,9 +1050,11 @@ export default function LeaderboardPage() {
           )}
         </div>
       </aside>
+      )}
       </div>
       )}
       {/* end grid */}
+      </div>
     </div>
   );
 }
